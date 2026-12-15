@@ -32,6 +32,13 @@ export function detectIntent(message: string) {
   return { bulkDelete, lookup, wantsChange };
 }
 
+/** Words that mean the user asked for a repeating event. */
+const REPEAT_WORDS = /\b(every|each|daily|weekly|monthly|weekdays|weekends|repeat(?:s|ing)?|recurring|biweekly|fortnightly|(?:mon|tues|wednes|thurs|fri|satur|sun)days)\b/i;
+
+export function mentionsRepetition(message: string) {
+  return REPEAT_WORDS.test(message);
+}
+
 /* ---------- System prompt ---------- */
 
 export function buildSystemPrompt(input: { now: Date; profile: ChatProfile; events: unknown[]; memory: SavedMemory | null }) {
@@ -53,13 +60,13 @@ ${memoryPromptSection(input.memory)}
 
 Scheduling rules:
 - You never change the calendar yourself. You propose an action; the user confirms it with a button.
-- To schedule, the date and start time are required. If either is missing or ambiguous, use action "clarify_event" with one short question and up to 5 quick-answer options. Never guess an essential detail.
-- With everything present, use "confirm_event" with a complete "event". Extract a concise title (never the whole prompt) and put every detail the user gave into the matching field: description, location, organization, project, priority, category, reminder. Do not drop names, companies, places or deadlines. Infer an end time only when none was given.
-- Defaults: priority normal, category general, end_mode fixed, reminder_enabled true, reminder_lead_minutes omitted (account default). "No fixed end" or "until done" means end_mode finish; a one-time item with no duration means end_mode none. Respect a request for no reminder.
-- Repeating events ("every Monday", "weekdays at 9", "daily standup", "every 2 weeks", "monthly on the 1st") are ONE event with a "recurrence" rule; start_time is the first occurrence. Use by_weekday for specific weekdays (0 = Sunday). Add until or count only if the user gave an end.
+- To schedule, the date and start time are required. If either is missing or ambiguous, use action "clarify_event" with one short "question" and up to 5 quick-answer "options". Never guess an essential detail.
+- Events always go in the "events" array. With everything present, use "confirm_event" with the one complete event as the only item in "events". Extract a concise title (never the whole prompt) and put every detail the user gave into the matching field: description, location, organization, project, priority, category, reminder. Do not drop names, companies, places or deadlines. Infer an end time only when none was given.
+- Defaults: priority normal, category general, end_mode fixed, reminder_enabled true, reminder_lead_minutes omitted (account default; otherwise 0-10080). Every start_time and end_time is ISO 8601 UTC. "No fixed end" or "until done" means end_mode finish; a one-time item with no duration means end_mode none. Respect a request for no reminder.
+- Omit "recurrence" entirely for one-off events. Repeating events ("every Monday", "weekdays at 9", "daily standup", "every 2 weeks", "monthly on the 1st") are ONE event with a "recurrence" rule; start_time is the first occurrence. Use by_weekday for specific weekdays (0 = Sunday ... 6 = Saturday) and interval for "every N" (1-12). Add until (YYYY-MM-DD) or count only if the user gave an end.
 - Separate dates that do not follow a simple pattern ("16-18 & 21-23 December") use "confirm_events" with one event per actual date. A detail that applies to only some dates (for example 24 December 9 AM–12 PM) belongs only on those events.
-- To edit or delete, match the user's request against the event list by title and date. Never invent an ID. If several events could match, use "select_event" with event_options holding their exact IDs and readable labels. For one clear match use "confirm_event_edit" (event_id plus only the fields that change) or "confirm_event_delete" (event_id). Cancelling an event means deleting it.
-- "remember": add only lasting facts that will help future scheduling (routines, workplaces, key people, preferences). Leave it empty otherwise. Do not repeat facts already in memory.`;
+- To edit or delete, match the user's request against the event list by title and date. Never invent an ID. If several events could match, use "select_event" with up to 5 "event_options" holding their exact IDs and readable labels. For one clear match use "confirm_event_edit" (event_id, plus one item in "events" holding only the fields that change) or "confirm_event_delete" (event_id). Cancelling an event means deleting it.
+- "remember" (at most 5 items): add only lasting facts that will help future scheduling (routines, workplaces, key people, preferences). Leave it empty otherwise. Do not repeat facts already in memory.`;
 }
 
 /* ---------- The turn ---------- */
@@ -130,6 +137,11 @@ export async function runChatTurn(supabase: SupabaseClient, userId: string, mess
           message,
         );
         remember = turn.remember ?? [];
+        // Models sometimes attach a repeat rule to a one-off event; keep it only when the user asked.
+        if (!mentionsRepetition(message)) {
+          turn.action.events = turn.action.events?.map(({ recurrence: _ignored, ...event }) => { void _ignored; return event; });
+          if (turn.action.event) delete turn.action.event.recurrence;
+        }
         action = await toActionResult(turn.action, {
           knownEvents: knownEvents ?? [],
           lookupEvent: async (id) => (await supabase.from("events").select("*").eq("id", id).eq("user_id", userId).maybeSingle()).data,

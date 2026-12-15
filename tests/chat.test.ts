@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { toActionResult } from "@/lib/chat/actions";
 import { ASSISTANT_RESPONSE_SCHEMA, parseAssistantTurn } from "@/lib/chat/ai";
 import { mergeFacts, memoryPromptSection } from "@/lib/chat/memory";
-import { detectIntent } from "@/lib/chat/pipeline";
+import { detectIntent, mentionsRepetition } from "@/lib/chat/pipeline";
 import { normalizeEventInput } from "@/lib/event-input";
 
 const TARGET = {
@@ -25,8 +25,14 @@ describe("parseAssistantTurn", () => {
     expect(parseAssistantTurn(JSON.stringify({ reply: "x", action: { type: "drop_database" } })).action.type).toBe("none");
   });
 
+  it("keeps the schema small enough for Gemini to serve", () => {
+    // Gemini rejected an earlier, larger schema with "too many states for serving".
+    expect(JSON.stringify(ASSISTANT_RESPONSE_SCHEMA).length).toBeLessThan(2500);
+    expect(JSON.stringify(ASSISTANT_RESPONSE_SCHEMA).match(/"start_time":/g)).toHaveLength(1);
+  });
+
   it("only uses JSON Schema keywords Gemini supports", () => {
-    const allowed = new Set(["type", "properties", "required", "enum", "items", "description", "minimum", "maximum", "maxItems", "minItems"]);
+    const allowed = new Set(["type", "properties", "required", "enum", "items", "description"]);
     const walk = (node: unknown): void => {
       if (!node || typeof node !== "object" || Array.isArray(node)) return;
       for (const [key, value] of Object.entries(node)) {
@@ -43,7 +49,7 @@ describe("toActionResult", () => {
   it("turns a complete draft into a pending confirmation", async () => {
     const result = await toActionResult({
       type: "confirm_event",
-      event: { title: "Gym", start_time: "2026-12-16T23:00:00Z", end_time: "2026-12-17T00:00:00Z", end_mode: "fixed", recurrence: { freq: "weekly", by_weekday: [1, 3, 5] } },
+      events: [{ title: "Gym", start_time: "2026-12-16T23:00:00Z", end_time: "2026-12-17T00:00:00Z", end_mode: "fixed", recurrence: { freq: "weekly", by_weekday: [1, 3, 5] } }],
     }, context);
     expect(result).toMatchObject({ type: "confirm_event", confirmation_status: "pending", event: { title: "Gym", recurrence: { freq: "weekly", by_weekday: [1, 3, 5] } } });
   });
@@ -58,7 +64,7 @@ describe("toActionResult", () => {
   });
 
   it("keeps an event's length when only the start moves", async () => {
-    const result = await toActionResult({ type: "confirm_event_edit", event_id: TARGET.id, event: { start_time: "2026-12-17T03:00:00Z" } }, context);
+    const result = await toActionResult({ type: "confirm_event_edit", event_id: TARGET.id, events: [{ start_time: "2026-12-17T03:00:00Z" }] }, context);
     expect(result?.event).toMatchObject({ title: "1:1 with Sam", priority: "high", start_time: "2026-12-17T03:00:00.000Z", end_time: "2026-12-17T03:30:00.000Z" });
   });
 
@@ -101,6 +107,19 @@ describe("memory", () => {
     expect(text).toContain("Prefers mornings");
     expect(text).toContain("User: hi");
     expect(memoryPromptSection(null)).toBe("No long-term notes have been saved yet.");
+  });
+});
+
+describe("mentionsRepetition", () => {
+  it("spots requests to repeat", () => {
+    for (const text of ["Gym every Monday at 7am", "daily standup 9am", "Team sync on Tuesdays at 10", "Weekdays at 8"]) {
+      expect(mentionsRepetition(text), text).toBe(true);
+    }
+  });
+  it("ignores one-off events", () => {
+    for (const text of ["Dentist next Friday at 3pm", "Lunch with Sam on Monday", "Call mum tomorrow"]) {
+      expect(mentionsRepetition(text), text).toBe(false);
+    }
   });
 });
 

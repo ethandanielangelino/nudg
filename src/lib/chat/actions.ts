@@ -23,6 +23,8 @@ export async function toActionResult(
   action: AssistantTurn["action"],
   context: { knownEvents: KnownEvent[]; lookupEvent: (id: string) => Promise<KnownEvent | null> },
 ): Promise<ActionResult | null> {
+  // The schema carries every event in `events`; a single draft or edit is its first item.
+  const firstEvent = action.events?.[0] ?? action.event;
   switch (action.type) {
     case "clarify_event": {
       if (!action.question) return null;
@@ -30,7 +32,7 @@ export async function toActionResult(
       return { type: "clarify_event", question: action.question.slice(0, 300), options: options.length ? options : ["9:00 AM", "1:00 PM", "Choose another time"] };
     }
     case "confirm_event": {
-      const event = draftFromAi(action.event);
+      const event = draftFromAi(firstEvent);
       return event ? { type: "confirm_event", confirmation_id: randomUUID(), confirmation_status: "pending", event } : null;
     }
     case "confirm_events": {
@@ -60,7 +62,7 @@ export async function toActionResult(
       }
       // Fields the assistant left out keep their current values. Moving only the
       // start keeps the event's original length.
-      const changes: Record<string, unknown> = { ...(action.event ?? {}) };
+      const changes: Record<string, unknown> = { ...(firstEvent ?? {}) };
       if (changes.start_time && !changes.end_time) {
         const duration = Date.parse(target.end_time) - Date.parse(target.start_time);
         const newStart = Date.parse(String(changes.start_time));

@@ -46,13 +46,19 @@ export interface AssistantTurn {
   remember?: string[];
 }
 
+/*
+ * Gemini compiles the schema into a decoding grammar and rejects ones that are
+ * too large ("too many states for serving"). So the schema stays small: the
+ * event shape appears once (in `events`), and ranges and lengths are left to
+ * our own validation in actions.ts / event-input.ts instead of the schema.
+ */
 const EVENT_SCHEMA = {
   type: "object",
   properties: {
-    title: { type: "string", description: "Concise title built from the action and subject, never the whole prompt." },
+    title: { type: "string" },
     description: { type: "string" },
-    start_time: { type: "string", description: "ISO 8601 UTC instant." },
-    end_time: { type: "string", description: "ISO 8601 UTC instant. Equal to start_time when end_mode is finish or none." },
+    start_time: { type: "string", description: "ISO 8601 UTC" },
+    end_time: { type: "string", description: "ISO 8601 UTC" },
     end_mode: { type: "string", enum: ["fixed", "finish", "none"] },
     all_day: { type: "boolean" },
     location: { type: "string" },
@@ -60,17 +66,16 @@ const EVENT_SCHEMA = {
     category: { type: "string" },
     organization: { type: "string" },
     project: { type: "string" },
-    reminder_enabled: { type: "boolean", description: "False only when the user explicitly wants no reminder." },
-    reminder_lead_minutes: { type: "integer", minimum: 0, maximum: 10080, description: "Omit to use the account default." },
+    reminder_enabled: { type: "boolean" },
+    reminder_lead_minutes: { type: "integer" },
     recurrence: {
       type: "object",
-      description: "Only for events that repeat on a pattern. The event's start_time is the first occurrence.",
       properties: {
         freq: { type: "string", enum: ["daily", "weekly", "monthly"] },
-        interval: { type: "integer", minimum: 1, maximum: 12, description: "Every N days/weeks/months. Default 1." },
-        by_weekday: { type: "array", items: { type: "integer", minimum: 0, maximum: 6 }, description: "Weekly only. 0 = Sunday ... 6 = Saturday." },
-        until: { type: "string", description: "Last local date YYYY-MM-DD, inclusive." },
-        count: { type: "integer", minimum: 1, maximum: 500, description: "Total occurrences." },
+        interval: { type: "integer" },
+        by_weekday: { type: "array", items: { type: "integer" }, description: "0 = Sunday" },
+        until: { type: "string", description: "YYYY-MM-DD" },
+        count: { type: "integer" },
       },
       required: ["freq"],
     },
@@ -81,28 +86,23 @@ const EVENT_SCHEMA = {
 export const ASSISTANT_RESPONSE_SCHEMA = {
   type: "object",
   properties: {
-    reply: { type: "string", description: "What the user reads. Markdown allowed." },
+    reply: { type: "string" },
     action: {
       type: "object",
       properties: {
         type: { type: "string", enum: [...ACTION_TYPES] },
-        question: { type: "string", description: "clarify_event / select_event: one short question." },
-        options: { type: "array", items: { type: "string" }, maxItems: 5, description: "clarify_event: up to 5 quick answers." },
+        question: { type: "string" },
+        options: { type: "array", items: { type: "string" } },
         event_options: {
-          type: "array", maxItems: 5,
+          type: "array",
           items: { type: "object", properties: { id: { type: "string" }, label: { type: "string" } }, required: ["id", "label"] },
-          description: "select_event: candidate events with exact IDs from the event list.",
         },
-        event: EVENT_SCHEMA,
-        events: { type: "array", items: EVENT_SCHEMA, maxItems: 60 },
-        event_id: { type: "string", description: "confirm_event_edit / confirm_event_delete: exact ID from the event list." },
+        events: { type: "array", items: EVENT_SCHEMA },
+        event_id: { type: "string" },
       },
       required: ["type"],
     },
-    remember: {
-      type: "array", items: { type: "string" }, maxItems: 5,
-      description: "New lasting facts about the user worth remembering across conversations (routines, workplaces, people, preferences). Empty for small talk or one-off plans.",
-    },
+    remember: { type: "array", items: { type: "string" } },
   },
   required: ["reply", "action"],
 };
