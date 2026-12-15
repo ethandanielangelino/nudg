@@ -1,11 +1,20 @@
 "use client";
 
-import { useEffect, useId, useRef, type ReactNode } from "react";
+import { useEffect, useId, useRef, useSyncExternalStore, type ReactNode } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { Loader2, X } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 export const EASE_OUT = [0.22, 1, 0.36, 1] as const;
+
+const noSubscribe = () => () => {};
+/**
+ * False during server rendering and hydration, true afterwards. Use it for
+ * anything based on the current time: the server runs in UTC, the user may not.
+ */
+export function useHydrated() {
+  return useSyncExternalStore(noSubscribe, () => true, () => false);
+}
 
 /** The nudg. wordmark. The dot is the product's one signal colour. */
 export function Wordmark({ className, pulse = false }: { className?: string; pulse?: boolean }) {

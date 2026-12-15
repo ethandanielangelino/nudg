@@ -25,7 +25,7 @@ import { useTimeFormat } from "@/components/time-format-provider";
 import { formatClock, type TimeFormat } from "@/lib/time-format";
 import { priorityColor } from "@/lib/priority-color";
 import type { AttendanceStats } from "@/lib/stats";
-import { EASE_OUT, Spinner } from "@/components/ui/primitives";
+import { EASE_OUT, Spinner, useHydrated } from "@/components/ui/primitives";
 import { TodayRail } from "./today-rail";
 import { EventStatusControls } from "@/components/event-status-controls";
 
@@ -53,6 +53,8 @@ function eventTimeLabel(event: CalendarEvent, timeFormat: TimeFormat, withDate =
 
 export default function DashboardPage() {
   const { timeFormat } = useTimeFormat();
+  // Greeting and date depend on the viewer's clock, so only render them in the browser.
+  const hydrated = useHydrated();
   const [events, setEvents] = useState<CalendarEvent[]>([]);
   const [eventsError, setEventsError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
@@ -229,9 +231,9 @@ export default function DashboardPage() {
         className="flex flex-col gap-5 lg:flex-row lg:items-end lg:justify-between"
       >
         <div className="min-w-0">
-          <p className="text-sm font-medium text-muted-foreground">{format(new Date(), "EEEE, MMMM d")}</p>
+          <p className="min-h-5 text-sm font-medium text-muted-foreground">{hydrated ? format(new Date(), "EEEE, MMMM d") : "\u00a0"}</p>
           <h1 className="mt-1.5 text-[34px] font-semibold leading-[1.05] text-foreground sm:text-[44px]">
-            {getGreeting()}, {userName}
+            {hydrated ? getGreeting() : "Hello"}, {userName}
           </h1>
           <p className="mt-2.5 text-[15px] text-muted-foreground">{daySummary}</p>
         </div>

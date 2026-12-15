@@ -11,7 +11,7 @@ import { TimePicker } from "@/components/time-picker";
 import { formatClock, formatDateTime, type TimeFormat } from "@/lib/time-format";
 import { priorityColor } from "@/lib/priority-color";
 import { describeRecurrence, type RecurrenceRule } from "@/lib/recurrence";
-import { EASE_OUT, Modal, PageHeader, Spinner } from "@/components/ui/primitives";
+import { EASE_OUT, Modal, PageHeader, Spinner, useHydrated } from "@/components/ui/primitives";
 import { EventStatusControls } from "@/components/event-status-controls";
 
 const CATEGORIES = ["general", "meeting", "focus time", "client", "deadline", "personal"];
@@ -80,6 +80,7 @@ function deliveryLabel(delivery: NonNullable<CalendarEvent["reminder_deliveries"
 
 export default function CalendarPage() {
   const { timeFormat } = useTimeFormat();
+  const hydrated = useHydrated();
   const [currentDate, setCurrentDate] = useState(new Date());
   const [selectedDate, setSelectedDate] = useState(new Date());
   const [events, setEvents] = useState<CalendarEvent[]>([]);
@@ -203,6 +204,13 @@ export default function CalendarPage() {
   const periodLabel = view === "month" ? format(currentDate, "MMMM yyyy") : `${format(days[0], "MMM d")} – ${format(days[6], "MMM d, yyyy")}`;
   const detail = shownEvent;
   const maxChips = view === "week" ? 6 : 3;
+
+  // "Today" comes from the viewer's clock, which the UTC server can't know.
+  if (!hydrated) return <div className="mx-auto flex min-h-full max-w-[1500px] flex-col gap-5 px-5 py-6 md:px-10 md:py-10" aria-busy="true">
+    <div className="skeleton h-16 w-64" />
+    <div className="skeleton h-10 w-full max-w-md" />
+    <div className="grid min-h-[620px] flex-1 gap-5 xl:grid-cols-[minmax(0,1fr)_340px]"><div className="skeleton rounded-[20px]" /><div className="skeleton rounded-[20px]" /></div>
+  </div>;
 
   return <div className="mx-auto flex min-h-full max-w-[1500px] flex-col gap-5 px-5 py-6 md:px-10 md:py-10">
     <PageHeader
