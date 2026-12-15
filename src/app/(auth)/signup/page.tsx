@@ -76,19 +76,11 @@ export default function SignupPage() {
 
   return (
     <motion.div
-      className="glass glow rounded-2xl border border-border p-8"
+      className="w-full"
       variants={containerVariants}
       initial="hidden"
       animate="visible"
     >
-      {/* Logo */}
-      <motion.div variants={itemVariants} className="mb-8 text-center">
-        <Link href="/" className="inline-block">
-          <span className="gradient-text text-3xl font-bold tracking-tight">
-            nudg
-          </span>
-        </Link>
-      </motion.div>
 
       <AnimatePresence mode="wait">
         {success ? (
@@ -114,7 +106,7 @@ export default function SignupPage() {
             </p>
             <Link
               href="/login"
-              className="text-sm font-medium text-primary transition-colors hover:text-primary/80"
+              className="btn btn-secondary"
             >
               Back to sign in
             </Link>
@@ -123,11 +115,11 @@ export default function SignupPage() {
           /* ── Sign Up Form ── */
           <motion.div key="form">
             {/* Heading */}
-            <motion.div variants={itemVariants} className="mb-6 text-center">
-              <h1 className="text-2xl font-bold text-foreground">
+            <motion.div variants={itemVariants} className="mb-7">
+              <h1 className="text-[30px] font-semibold leading-tight text-foreground">
                 Create your account
               </h1>
-              <p className="mt-1 text-sm text-muted-foreground">
+              <p className="mt-1.5 text-[15px] text-muted-foreground">
                 Start organizing your life with Nudg
               </p>
             </motion.div>
@@ -137,7 +129,7 @@ export default function SignupPage() {
               <motion.div
                 initial={{ opacity: 0, height: 0 }}
                 animate={{ opacity: 1, height: "auto" }}
-                className="mb-4 rounded-lg bg-destructive/10 px-4 py-3 text-sm text-destructive"
+                role="alert" className="mb-5 rounded-xl border border-destructive/25 bg-destructive/[0.06] px-4 py-3 text-[13.5px] text-destructive"
               >
                 {error}
               </motion.div>
@@ -149,7 +141,7 @@ export default function SignupPage() {
               onClick={handleGoogleSignUp}
               disabled={googleLoading}
               className={cn(
-                "flex w-full items-center justify-center gap-3 rounded-lg border border-border bg-card px-6 py-3 text-sm font-medium text-foreground transition-all hover:bg-muted disabled:opacity-60",
+                "btn btn-secondary h-11 w-full gap-3 text-[14px]",
               )}
             >
               {googleLoading ? (
@@ -183,8 +175,8 @@ export default function SignupPage() {
               className="my-6 flex items-center gap-3"
             >
               <div className="h-px flex-1 bg-border" />
-              <span className="text-xs text-muted-foreground">
-                or continue with email
+              <span className="text-[12.5px] text-muted-foreground">
+                or use email
               </span>
               <div className="h-px flex-1 bg-border" />
             </motion.div>
@@ -194,12 +186,12 @@ export default function SignupPage() {
               <motion.div variants={itemVariants}>
                 <label
                   htmlFor="name"
-                  className="mb-1.5 block text-sm font-medium text-foreground"
+                  className="field-label mb-1.5"
                 >
                   Full name
                 </label>
                 <div className="relative">
-                  <User className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+                  <User className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
                   <input
                     id="name"
                     type="text"
@@ -207,7 +199,7 @@ export default function SignupPage() {
                     value={name}
                     onChange={(e) => setName(e.target.value)}
                     placeholder="Jane Doe"
-                    className="w-full rounded-lg border border-input bg-card py-3 pl-10 pr-4 text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary"
+                    className="field h-11 pl-10 text-[14px]"
                   />
                 </div>
               </motion.div>
@@ -215,12 +207,12 @@ export default function SignupPage() {
               <motion.div variants={itemVariants}>
                 <label
                   htmlFor="email"
-                  className="mb-1.5 block text-sm font-medium text-foreground"
+                  className="field-label mb-1.5"
                 >
                   Email
                 </label>
                 <div className="relative">
-                  <Mail className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+                  <Mail className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
                   <input
                     id="email"
                     type="email"
@@ -228,7 +220,7 @@ export default function SignupPage() {
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
                     placeholder="you@example.com"
-                    className="w-full rounded-lg border border-input bg-card py-3 pl-10 pr-4 text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary"
+                    className="field h-11 pl-10 text-[14px]"
                   />
                 </div>
               </motion.div>
@@ -236,12 +228,12 @@ export default function SignupPage() {
               <motion.div variants={itemVariants}>
                 <label
                   htmlFor="password"
-                  className="mb-1.5 block text-sm font-medium text-foreground"
+                  className="field-label mb-1.5"
                 >
                   Password
                 </label>
                 <div className="relative">
-                  <Lock className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+                  <Lock className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
                   <input
                     id="password"
                     type="password"
@@ -250,11 +242,11 @@ export default function SignupPage() {
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
                     placeholder="••••••••"
-                    className="w-full rounded-lg border border-input bg-card py-3 pl-10 pr-4 text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary"
+                    className="field h-11 pl-10 text-[14px]"
                   />
                 </div>
-                <p className="mt-1 text-xs text-muted-foreground">
-                  Must be at least 6 characters
+                <p className="field-hint">
+                  At least 6 characters
                 </p>
               </motion.div>
 
@@ -262,10 +254,10 @@ export default function SignupPage() {
                 <button
                   type="submit"
                   disabled={loading}
-                  className="w-full rounded-lg bg-primary px-6 py-3 text-sm font-medium text-primary-foreground transition-all hover:brightness-110 disabled:opacity-60"
+                  className="btn btn-primary mt-2 h-11 w-full text-[14px]"
                 >
                   {loading ? (
-                    <Loader2 className="mx-auto h-5 w-5 animate-spin" />
+                    <Loader2 className="h-5 w-5 animate-spin" />
                   ) : (
                     "Create account"
                   )}
@@ -276,12 +268,12 @@ export default function SignupPage() {
             {/* Sign in link */}
             <motion.p
               variants={itemVariants}
-              className="mt-6 text-center text-sm text-muted-foreground"
+              className="mt-7 text-[14px] text-muted-foreground"
             >
               Already have an account?{" "}
               <Link
                 href="/login"
-                className="font-medium text-primary transition-colors hover:text-primary/80"
+                className="font-semibold text-accent hover:underline"
               >
                 Sign in
               </Link>

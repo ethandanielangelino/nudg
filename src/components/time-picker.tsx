@@ -46,7 +46,7 @@ export function TimePicker({ value, onChange, timeFormat, label, className = "" 
         setEditing(false);
         if (parsed) onChange(parsed);
       }}
-      className="w-full rounded-xl border border-border bg-secondary/40 px-3 py-2.5 pr-9 text-sm outline-none focus:ring-2 focus:ring-primary"
+      className="field pr-9"
     />
     <ChevronDown aria-hidden="true" className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
     <datalist id={listId}>

@@ -73,24 +73,16 @@ function LoginForm() {
 
   return (
     <motion.div
-      className="glass glow rounded-2xl border border-border p-8"
+      className="w-full"
       variants={containerVariants}
       initial="hidden"
       animate="visible"
     >
-      {/* Logo */}
-      <motion.div variants={itemVariants} className="mb-8 text-center">
-        <Link href="/" className="inline-block">
-          <span className="gradient-text text-3xl font-bold tracking-tight">
-            nudg
-          </span>
-        </Link>
-      </motion.div>
 
       {/* Heading */}
-      <motion.div variants={itemVariants} className="mb-6 text-center">
-        <h1 className="text-2xl font-bold text-foreground">Welcome back</h1>
-        <p className="mt-1 text-sm text-muted-foreground">
+      <motion.div variants={itemVariants} className="mb-7">
+        <h1 className="text-[30px] font-semibold leading-tight text-foreground">Welcome back</h1>
+        <p className="mt-1.5 text-[15px] text-muted-foreground">
           Sign in to your account
         </p>
       </motion.div>
@@ -100,7 +92,7 @@ function LoginForm() {
         <motion.div
           initial={{ opacity: 0, height: 0 }}
           animate={{ opacity: 1, height: "auto" }}
-          className="mb-4 rounded-lg bg-destructive/10 px-4 py-3 text-sm text-destructive"
+          role="alert" className="mb-5 rounded-xl border border-destructive/25 bg-destructive/[0.06] px-4 py-3 text-[13.5px] text-destructive"
         >
           {error}
         </motion.div>
@@ -112,7 +104,7 @@ function LoginForm() {
         onClick={handleGoogleSignIn}
         disabled={googleLoading}
         className={cn(
-          "flex w-full items-center justify-center gap-3 rounded-lg border border-border bg-card px-6 py-3 text-sm font-medium text-foreground transition-all hover:bg-muted disabled:opacity-60",
+          "btn btn-secondary h-11 w-full gap-3 text-[14px]",
         )}
       >
         {googleLoading ? (
@@ -146,8 +138,8 @@ function LoginForm() {
         className="my-6 flex items-center gap-3"
       >
         <div className="h-px flex-1 bg-border" />
-        <span className="text-xs text-muted-foreground">
-          or continue with email
+        <span className="text-[12.5px] text-muted-foreground">
+          or use email
         </span>
         <div className="h-px flex-1 bg-border" />
       </motion.div>
@@ -157,12 +149,12 @@ function LoginForm() {
         <motion.div variants={itemVariants}>
           <label
             htmlFor="email"
-            className="mb-1.5 block text-sm font-medium text-foreground"
+            className="field-label mb-1.5"
           >
             Email
           </label>
           <div className="relative">
-            <Mail className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+            <Mail className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
             <input
               id="email"
               type="email"
@@ -170,7 +162,7 @@ function LoginForm() {
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               placeholder="you@example.com"
-              className="w-full rounded-lg border border-input bg-card py-3 pl-10 pr-4 text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary"
+              className="field h-11 pl-10 text-[14px]"
             />
           </div>
         </motion.div>
@@ -178,12 +170,12 @@ function LoginForm() {
         <motion.div variants={itemVariants}>
           <label
             htmlFor="password"
-            className="mb-1.5 block text-sm font-medium text-foreground"
+            className="field-label mb-1.5"
           >
             Password
           </label>
           <div className="relative">
-            <Lock className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+            <Lock className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
             <input
               id="password"
               type="password"
@@ -191,7 +183,7 @@ function LoginForm() {
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               placeholder="••••••••"
-              className="w-full rounded-lg border border-input bg-card py-3 pl-10 pr-4 text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary"
+              className="field h-11 pl-10 text-[14px]"
             />
           </div>
         </motion.div>
@@ -200,10 +192,10 @@ function LoginForm() {
           <button
             type="submit"
             disabled={loading}
-            className="w-full rounded-lg bg-primary px-6 py-3 text-sm font-medium text-primary-foreground transition-all hover:brightness-110 disabled:opacity-60"
+            className="btn btn-primary mt-2 h-11 w-full text-[14px]"
           >
             {loading ? (
-              <Loader2 className="mx-auto h-5 w-5 animate-spin" />
+              <Loader2 className="h-5 w-5 animate-spin" />
             ) : (
               "Sign in"
             )}
@@ -214,12 +206,12 @@ function LoginForm() {
       {/* Sign up link */}
       <motion.p
         variants={itemVariants}
-        className="mt-6 text-center text-sm text-muted-foreground"
+        className="mt-7 text-[14px] text-muted-foreground"
       >
         Don&apos;t have an account?{" "}
         <Link
           href="/signup"
-          className="font-medium text-primary transition-colors hover:text-primary/80"
+          className="font-semibold text-accent hover:underline"
         >
           Sign up
         </Link>
