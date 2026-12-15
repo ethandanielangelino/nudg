@@ -2,13 +2,15 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
-import { addMonths, addWeeks, eachDayOfInterval, endOfMonth, endOfWeek, format, isSameDay, isSameMonth, isToday, parseISO, startOfMonth, startOfWeek, subMonths, subWeeks } from "date-fns";
+import { addMonths, addWeeks, eachDayOfInterval, endOfMonth, endOfWeek, format, isSameDay, isSameMonth, parseISO, startOfMonth, startOfWeek, subMonths, subWeeks } from "date-fns";
 import { CalendarDays, ChevronLeft, ChevronRight, Clock3, MapPin, Plus, Trash2, Bell, Building2, BriefcaseBusiness, Repeat, Pencil } from "lucide-react";
 import type { CalendarEvent } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { useTimeFormat } from "@/components/time-format-provider";
 import { TimePicker } from "@/components/time-picker";
 import { formatClock, formatDateTime, type TimeFormat } from "@/lib/time-format";
+import { fromZoned, toZoned } from "@/lib/zoned";
+import { TimezoneNote } from "@/components/timezone-note";
 import { priorityColor } from "@/lib/priority-color";
 import { describeRecurrence, type RecurrenceRule } from "@/lib/recurrence";
 import { EASE_OUT, Modal, PageHeader, Spinner, useHydrated } from "@/components/ui/primitives";
@@ -61,34 +63,46 @@ function eventReminderLabel(event: CalendarEvent) {
   return `Reminder ${amount} before`;
 }
 
-function eventTimeLabel(event: CalendarEvent, timeFormat: TimeFormat) {
-  const start = formatClock(parseISO(event.start_time), timeFormat);
+function eventTimeLabel(event: CalendarEvent, timeFormat: TimeFormat, zone: string) {
+  const start = formatClock(toZoned(event.start_time, zone), timeFormat);
   if (event.end_mode === "finish") return `${start} · Ends when finished`;
   if (event.end_mode === "none") return `${start} · One-time item`;
-  return `${start} – ${formatClock(parseISO(event.end_time), timeFormat)}`;
+  return `${start} – ${formatClock(toZoned(event.end_time, zone), timeFormat)}`;
 }
 
-function deliveryLabel(delivery: NonNullable<CalendarEvent["reminder_deliveries"]>[number], timeFormat: TimeFormat) {
+function deliveryLabel(delivery: NonNullable<CalendarEvent["reminder_deliveries"]>[number], timeFormat: TimeFormat, zone: string) {
   if (delivery.status === "sent") {
-    const sentAt = delivery.sent_at ? ` · ${formatDateTime(parseISO(delivery.sent_at), timeFormat, { month: "short", day: "numeric" })}` : "";
+    const sentAt = delivery.sent_at ? ` · ${formatDateTime(toZoned(delivery.sent_at, zone), timeFormat, { month: "short", day: "numeric" })}` : "";
     return `Sent${sentAt}${delivery.repeat_until_action ? " · following up" : ""}`;
   }
-  if (delivery.status === "pending") return `Scheduled · ${formatDateTime(parseISO(delivery.remind_at), timeFormat, { month: "short", day: "numeric" })}`;
+  if (delivery.status === "pending") return `Scheduled · ${formatDateTime(toZoned(delivery.remind_at, zone), timeFormat, { month: "short", day: "numeric" })}`;
   if (delivery.status === "processing") return "Sending";
   return "Delivery failed";
 }
 
 export default function CalendarPage() {
-  const { timeFormat } = useTimeFormat();
   const hydrated = useHydrated();
-  const [currentDate, setCurrentDate] = useState(new Date());
-  const [selectedDate, setSelectedDate] = useState(new Date());
+  const { ready } = useTimeFormat();
+  // "Today" depends on the account time zone, which the UTC server can't know, so wait for it.
+  if (!hydrated || !ready) return <div className="mx-auto flex min-h-full max-w-[1500px] flex-col gap-5 px-5 py-6 md:px-10 md:py-10" aria-busy="true">
+    <div className="skeleton h-16 w-64" />
+    <div className="skeleton h-10 w-full max-w-md" />
+    <div className="grid min-h-[620px] flex-1 gap-5 xl:grid-cols-[minmax(0,1fr)_340px]"><div className="skeleton rounded-[20px]" /><div className="skeleton rounded-[20px]" /></div>
+  </div>;
+  return <CalendarView />;
+}
+
+function CalendarView() {
+  const { timeFormat, timezone, zoned, now } = useTimeFormat();
+  const isToday = (day: Date) => isSameDay(day, now());
+  const [currentDate, setCurrentDate] = useState(() => now());
+  const [selectedDate, setSelectedDate] = useState(() => now());
   const [events, setEvents] = useState<CalendarEvent[]>([]);
   const [loading, setLoading] = useState(true);
   const [view, setView] = useState<"month" | "week">("month");
   const [activeEvent, setActiveEvent] = useState<CalendarEvent | null>(null);
   const [editorOpen, setEditorOpen] = useState(false);
-  const [draft, setDraft] = useState<EventDraft>(newDraft());
+  const [draft, setDraft] = useState<EventDraft>(() => newDraft(now()));
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [slideDirection, setSlideDirection] = useState(0);
@@ -132,7 +146,7 @@ export default function CalendarPage() {
   const days = useMemo(() => view === "month"
     ? eachDayOfInterval({ start: startOfWeek(startOfMonth(currentDate)), end: endOfWeek(endOfMonth(currentDate)) })
     : eachDayOfInterval({ start: startOfWeek(currentDate), end: endOfWeek(currentDate) }), [currentDate, view]);
-  const dayEvents = events.filter((event) => isSameDay(parseISO(event.start_time), selectedDate));
+  const dayEvents = events.filter((event) => isSameDay(zoned(event.start_time), selectedDate));
 
   function movePeriod(direction: number) {
     setSlideDirection(direction);
@@ -141,14 +155,14 @@ export default function CalendarPage() {
   function openEdit(event: CalendarEvent) {
     setEditorOpen(true);
     setActiveEvent(event);
-    setDraft({ title: event.title, description: event.description ?? "", date: format(parseISO(event.start_time), "yyyy-MM-dd"), start: format(parseISO(event.start_time), "HH:mm"), end: format(parseISO(event.end_time), "HH:mm"), endMode: event.end_mode ?? "fixed", location: event.location ?? "", priority: event.priority ?? "normal", category: event.category ?? "general", organization: event.organization ?? "", project: event.project ?? "", lead: event.reminder_enabled === false ? "none" : event.reminder_lead_minutes == null ? "default" : String(event.reminder_lead_minutes), repeat: "none", repeatUntil: "" });
+    setDraft({ title: event.title, description: event.description ?? "", date: format(zoned(event.start_time), "yyyy-MM-dd"), start: format(zoned(event.start_time), "HH:mm"), end: format(zoned(event.end_time), "HH:mm"), endMode: event.end_mode ?? "fixed", location: event.location ?? "", priority: event.priority ?? "normal", category: event.category ?? "general", organization: event.organization ?? "", project: event.project ?? "", lead: event.reminder_enabled === false ? "none" : event.reminder_lead_minutes == null ? "default" : String(event.reminder_lead_minutes), repeat: "none", repeatUntil: "" });
     setError("");
   }
   function set<K extends keyof EventDraft>(key: K, value: EventDraft[K]) { setDraft((current) => ({ ...current, [key]: value })); }
   async function saveEvent(e: React.FormEvent) {
     e.preventDefault(); setSaving(true); setError("");
-    const startTime = new Date(`${draft.date}T${draft.start}:00`).toISOString();
-    const payload = { ...(activeEvent ? { id: activeEvent.id } : {}), title: draft.title.trim(), description: draft.description, start_time: startTime, end_time: draft.endMode === "fixed" ? new Date(`${draft.date}T${draft.end}:00`).toISOString() : startTime, end_mode: draft.endMode, location: draft.location, priority: draft.priority, category: draft.category, organization: draft.organization, project: draft.project, reminder_enabled: draft.lead !== "none", reminder_lead_minutes: draft.lead === "none" ? null : draft.lead, ...(activeEvent ? {} : { recurrence: recurrenceFromDraft(draft) }) };
+    const startTime = fromZoned(draft.date, draft.start, timezone).toISOString();
+    const payload = { ...(activeEvent ? { id: activeEvent.id } : {}), title: draft.title.trim(), description: draft.description, start_time: startTime, end_time: draft.endMode === "fixed" ? fromZoned(draft.date, draft.end, timezone).toISOString() : startTime, end_mode: draft.endMode, location: draft.location, priority: draft.priority, category: draft.category, organization: draft.organization, project: draft.project, reminder_enabled: draft.lead !== "none", reminder_lead_minutes: draft.lead === "none" ? null : draft.lead, ...(activeEvent ? {} : { recurrence: recurrenceFromDraft(draft) }) };
     try {
       const response = await fetch("/api/events", { method: activeEvent ? "PUT" : "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) });
       const result = await response.json();
@@ -156,12 +170,12 @@ export default function CalendarPage() {
       if (result.series) {
         // A repeating event creates many occurrences; reload them all.
         await fetchEvents();
-        if (result.event) setSelectedDate(parseISO(result.event.start_time));
+        if (result.event) setSelectedDate(zoned(result.event.start_time));
       } else {
         setEvents((items) => activeEvent
           ? items.map((item) => item.id === result.event.id ? { ...item, ...result.event } : item)
           : [...items, result.event]);
-        setSelectedDate(parseISO(result.event.start_time));
+        setSelectedDate(zoned(result.event.start_time));
       }
       closeEditor();
       if (result.reminderWarning) setError(result.reminderWarning);
@@ -184,7 +198,7 @@ export default function CalendarPage() {
     setActiveEvent((current) => current && current.id === id ? { ...current, status } : current);
   }
 
-  function goToToday() { setSlideDirection(0); setCurrentDate(new Date()); setSelectedDate(new Date()); }
+  function goToToday() { setSlideDirection(0); setCurrentDate(now()); setSelectedDate(now()); }
 
   // Keyboard shortcuts: ← → change period, T jumps to today, N adds an event.
   useEffect(() => {
@@ -205,19 +219,12 @@ export default function CalendarPage() {
   const detail = shownEvent;
   const maxChips = view === "week" ? 6 : 3;
 
-  // "Today" comes from the viewer's clock, which the UTC server can't know.
-  if (!hydrated) return <div className="mx-auto flex min-h-full max-w-[1500px] flex-col gap-5 px-5 py-6 md:px-10 md:py-10" aria-busy="true">
-    <div className="skeleton h-16 w-64" />
-    <div className="skeleton h-10 w-full max-w-md" />
-    <div className="grid min-h-[620px] flex-1 gap-5 xl:grid-cols-[minmax(0,1fr)_340px]"><div className="skeleton rounded-[20px]" /><div className="skeleton rounded-[20px]" /></div>
-  </div>;
-
   return <div className="mx-auto flex min-h-full max-w-[1500px] flex-col gap-5 px-5 py-6 md:px-10 md:py-10">
     <PageHeader
       title="Calendar"
       description="Plan your weeks, see what's coming, and check that reminders went out."
       actions={<button onClick={() => openNew()} className="btn btn-accent" title="New event (N)"><Plus className="h-4 w-4" /> New event</button>}
-    />
+    ><TimezoneNote className="mt-2" /></PageHeader>
 
     <div className="flex flex-wrap items-center justify-between gap-3">
       <div className="flex items-center gap-2">
@@ -265,7 +272,7 @@ export default function CalendarPage() {
           className={cn("grid flex-1 grid-cols-7", view === "month" ? "auto-rows-fr" : "grid-rows-1")}
         >
           {days.map((day) => {
-            const items = events.filter((event) => isSameDay(parseISO(event.start_time), day));
+            const items = events.filter((event) => isSameDay(zoned(event.start_time), day));
             const selected = isSameDay(selectedDate, day);
             const outside = view === "month" && !isSameMonth(day, currentDate);
             return <div
@@ -301,7 +308,7 @@ export default function CalendarPage() {
                   style={{ borderLeftColor: priorityColor(event.priority), backgroundColor: `color-mix(in srgb, ${priorityColor(event.priority)} 13%, var(--card))` }}
                   title={`${event.title} · ${event.priority} priority · ${eventStatusLabel(event.status)}`}
                 >
-                  <span className="truncate">{!event.all_day ? <span className="tabular mr-1 text-muted-foreground">{formatClock(parseISO(event.start_time), timeFormat)}</span> : null}{event.title}</span>
+                  <span className="truncate">{!event.all_day ? <span className="tabular mr-1 text-muted-foreground">{formatClock(zoned(event.start_time), timeFormat)}</span> : null}{event.title}</span>
                 </button>)}
                 {items.length > maxChips && <span className="block pl-1.5 text-[11px] font-medium text-muted-foreground">+{items.length - maxChips} more</span>}
               </div>
@@ -346,7 +353,7 @@ export default function CalendarPage() {
                       <p className={cn("truncate text-[14.5px] font-semibold", event.status === "cancelled" && "line-through opacity-60")}>{event.title}</p>
                       <span className={cn("chip shrink-0 capitalize", priorityStyle[event.priority ?? "normal"])}>{event.priority ?? "normal"}</span>
                     </div>
-                    <p className="mt-1 flex items-center gap-1.5 text-[12.5px] text-muted-foreground"><Clock3 className="h-3.5 w-3.5" />{event.all_day ? "All day" : eventTimeLabel(event, timeFormat)}</p>
+                    <p className="mt-1 flex items-center gap-1.5 text-[12.5px] text-muted-foreground"><Clock3 className="h-3.5 w-3.5" />{event.all_day ? "All day" : eventTimeLabel(event, timeFormat, timezone)}</p>
                     <div className="mt-2.5 flex flex-wrap gap-1.5">
                       <span className="chip">{eventStatusLabel(event.status)}</span>
                       <span className="chip capitalize">{event.category || "general"}</span>
@@ -381,8 +388,8 @@ export default function CalendarPage() {
         {detail.description && <p className="whitespace-pre-wrap text-sm leading-relaxed text-muted-foreground">{detail.description}</p>}
         <dl className="mt-4 divide-y divide-border rounded-2xl border border-border text-[13.5px]">
           {[
-            [CalendarDays, "Date", format(parseISO(detail.start_time), "EEEE, MMMM d, yyyy")],
-            [Clock3, "Time", detail.all_day ? "All day" : eventTimeLabel(detail, timeFormat)],
+            [CalendarDays, "Date", format(zoned(detail.start_time), "EEEE, MMMM d, yyyy")],
+            [Clock3, "Time", detail.all_day ? "All day" : eventTimeLabel(detail, timeFormat, timezone)],
             ...(detail.series_id ? [[Repeat, "Repeats", detail.recurrence ? describeRecurrence(detail.recurrence) : "Part of a repeating series"]] : []),
             ...(detail.location ? [[MapPin, "Location", detail.location]] : []),
             ...(detail.organization ? [[Building2, "Organization", detail.organization]] : []),
@@ -404,7 +411,7 @@ export default function CalendarPage() {
         <div className="mt-4 rounded-2xl bg-secondary/50 p-4">
           <p className="text-[13px] font-semibold">Reminder delivery</p>
           {detail.reminder_deliveries?.length
-            ? <ul className="mt-2 space-y-1.5">{detail.reminder_deliveries.map((delivery, index) => <li key={`${delivery.channel_type}-${index}`} className="flex justify-between gap-3 text-[13px]"><span className="capitalize">{delivery.channel_type}</span><span className={cn("flex items-center gap-1.5", delivery.status === "sent" ? "text-emerald-700 dark:text-emerald-400" : delivery.status === "failed" ? "text-destructive" : "text-muted-foreground")}><span className={cn("h-1.5 w-1.5 rounded-full", delivery.status === "sent" ? "bg-emerald-500" : delivery.status === "failed" ? "bg-destructive" : "bg-muted-foreground/50")} />{deliveryLabel(delivery, timeFormat)}</span></li>)}</ul>
+            ? <ul className="mt-2 space-y-1.5">{detail.reminder_deliveries.map((delivery, index) => <li key={`${delivery.channel_type}-${index}`} className="flex justify-between gap-3 text-[13px]"><span className="capitalize">{delivery.channel_type}</span><span className={cn("flex items-center gap-1.5", delivery.status === "sent" ? "text-emerald-700 dark:text-emerald-400" : delivery.status === "failed" ? "text-destructive" : "text-muted-foreground")}><span className={cn("h-1.5 w-1.5 rounded-full", delivery.status === "sent" ? "bg-emerald-500" : delivery.status === "failed" ? "bg-destructive" : "bg-muted-foreground/50")} />{deliveryLabel(delivery, timeFormat, timezone)}</span></li>)}</ul>
             : <p className="mt-1.5 text-[13px] text-muted-foreground">{detail.reminder_enabled === false ? "Reminders are turned off for this event." : "No reminder is queued for a channel."}</p>}
           <p className="mt-3 text-[12px] text-muted-foreground">“Sent” means the channel accepted the reminder. It can&apos;t confirm the message was opened.</p>
         </div>

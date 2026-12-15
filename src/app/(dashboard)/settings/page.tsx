@@ -114,7 +114,7 @@ const COMMON_TIMEZONES = [
 ];
 
 export default function SettingsPage() {
-  const { timeFormat, setTimeFormat } = useTimeFormat();
+  const { timeFormat, setTimeFormat, setTimezone: setAccountTimezone } = useTimeFormat();
   const [preferredName, setPreferredName] = useState("");
   const [timezone, setTimezone] = useState("UTC");
   const [timezoneAuto, setTimezoneAuto] = useState(true);
@@ -275,6 +275,8 @@ export default function SettingsPage() {
         whatsapp: Boolean(config.whatsappPhone),
       }));
       if (!data.preferencesWarning) {
+        // The rest of the app shows times in this zone, so switch it right away.
+        setAccountTimezone(timezoneAuto ? detectedTimezone : timezone);
         setBaseline({
           preferredName: preferredName.trim(),
           timezone: timezoneAuto ? detectedTimezone : timezone,

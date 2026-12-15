@@ -3,11 +3,11 @@
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { motion } from "framer-motion";
-import { parseISO } from "date-fns";
 import type { CalendarEvent } from "@/lib/types";
 import { formatClock, type TimeFormat } from "@/lib/time-format";
 import { priorityColor } from "@/lib/priority-color";
 import { EASE_OUT } from "@/components/ui/primitives";
+import { useTimeFormat } from "@/components/time-format-provider";
 
 const hourOf = (date: Date) => date.getHours() + date.getMinutes() / 60;
 
@@ -16,19 +16,20 @@ const hourOf = (date: Date) => date.getHours() + date.getMinutes() / 60;
  * Purely a view of the events already loaded on the overview page.
  */
 export function TodayRail({ events, timeFormat, loading }: { events: CalendarEvent[]; timeFormat: TimeFormat; loading: boolean }) {
+  const { zoned, now: accountNow } = useTimeFormat();
   const [now, setNow] = useState<Date | null>(null);
   useEffect(() => {
-    const tick = () => setNow(new Date());
+    const tick = () => setNow(accountNow());
     const first = window.setTimeout(tick, 0);
     const timer = window.setInterval(tick, 60_000);
     return () => { window.clearTimeout(first); window.clearInterval(timer); };
-  }, []);
+  }, [accountNow]);
 
   const { blocks, startHour, endHour, lanes } = useMemo(() => {
     const items = events.filter((event) => event.status !== "cancelled").map((event) => {
-      const start = parseISO(event.start_time);
+      const start = zoned(event.start_time);
       const fixed = (event.end_mode ?? "fixed") === "fixed";
-      const end = fixed ? parseISO(event.end_time) : start;
+      const end = fixed ? zoned(event.end_time) : start;
       const startH = hourOf(start);
       const endH = Math.max(startH, fixed && end > start ? (end.getDate() !== start.getDate() ? 24 : hourOf(end)) : startH);
       return { event, start, startH, endH, point: !fixed || endH - startH < 0.01 };
@@ -46,7 +47,7 @@ export function TodayRail({ events, timeFormat, loading }: { events: CalendarEve
       return { ...item, lane: Math.min(lane, 2) };
     });
     return { blocks: placed, startHour, endHour, lanes: Math.max(1, Math.min(3, laneEnds.length)) };
-  }, [events]);
+  }, [events, zoned]);
 
   const span = endHour - startHour;
   const pct = (hour: number) => `${((hour - startHour) / span) * 100}%`;

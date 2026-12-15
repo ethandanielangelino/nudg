@@ -17,7 +17,9 @@ import {
   MessageCircle,
   Coffee,
 } from "lucide-react";
-import { endOfWeek, format, isToday, parseISO } from "date-fns";
+import { endOfWeek, format, isSameDay } from "date-fns";
+import { toZoned } from "@/lib/zoned";
+import { TimezoneNote } from "@/components/timezone-note";
 import { createClient } from "@/lib/supabase/client";
 import { CalendarEvent } from "@/lib/types";
 import { cn } from "@/lib/utils";
@@ -44,17 +46,20 @@ function reminderLabel(event: CalendarEvent) {
   return `Reminder: ${lead} min before`;
 }
 
-function eventTimeLabel(event: CalendarEvent, timeFormat: TimeFormat, withDate = false) {
-  const start = withDate ? `${format(parseISO(event.start_time), "EEE, MMM d · ")}${formatClock(parseISO(event.start_time), timeFormat)}` : formatClock(parseISO(event.start_time), timeFormat);
+function eventTimeLabel(event: CalendarEvent, timeFormat: TimeFormat, zone: string, withDate = false) {
+  const startAt = toZoned(event.start_time, zone);
+  const start = withDate ? `${format(startAt, "EEE, MMM d · ")}${formatClock(startAt, timeFormat)}` : formatClock(startAt, timeFormat);
   if (event.end_mode === "finish") return `${start} · Ends when finished`;
   if (event.end_mode === "none") return `${start} · One-time item`;
-  return `${start} – ${formatClock(parseISO(event.end_time), timeFormat)}`;
+  return `${start} – ${formatClock(toZoned(event.end_time, zone), timeFormat)}`;
 }
 
 export default function DashboardPage() {
-  const { timeFormat } = useTimeFormat();
-  // Greeting and date depend on the viewer's clock, so only render them in the browser.
-  const hydrated = useHydrated();
+  const { timeFormat, timezone, zoned, now, ready } = useTimeFormat();
+  // Greeting and date depend on the account's clock, so only render them in the browser
+  // once the account time zone is known.
+  const hydrated = useHydrated() && ready;
+  const isToday = (value: string) => isSameDay(zoned(value), now());
   const [events, setEvents] = useState<CalendarEvent[]>([]);
   const [eventsError, setEventsError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
@@ -168,7 +173,7 @@ export default function DashboardPage() {
   // Filter today's and upcoming events
   const todayEvents = events.filter((ev) => {
     try {
-      return ev.status !== "cancelled" && isToday(parseISO(ev.start_time));
+      return ev.status !== "cancelled" && isToday(ev.start_time);
     } catch {
       return false;
     }
@@ -176,7 +181,7 @@ export default function DashboardPage() {
 
   const upcomingEvents = events.filter((ev) => {
     try {
-      return ev.status !== "cancelled" && new Date(ev.start_time) > new Date() && new Date(ev.start_time) <= endOfWeek(new Date()) && !isToday(parseISO(ev.start_time));
+      return ev.status !== "cancelled" && new Date(ev.start_time) > new Date() && zoned(ev.start_time) <= endOfWeek(now()) && !isToday(ev.start_time);
     } catch {
       return false;
     }
@@ -184,7 +189,7 @@ export default function DashboardPage() {
   const futureEventCount = events.filter((ev) => ev.status !== "cancelled" && new Date(ev.start_time) > new Date()).length;
 
   const getGreeting = () => {
-    const hour = new Date().getHours();
+    const hour = now().getHours();
     if (hour < 12) return "Good morning";
     if (hour < 18) return "Good afternoon";
     return "Good evening";
@@ -198,7 +203,7 @@ export default function DashboardPage() {
     ? "Getting your day ready…"
     : todayEvents.length === 0
       ? "Nothing on the calendar today."
-      : `${todayEvents.length} ${todayEvents.length === 1 ? "event" : "events"} today${nextEvent ? `. Next up: ${nextEvent.title} at ${formatClock(parseISO(nextEvent.start_time), timeFormat)}.` : ". That's everything for today."}`;
+      : `${todayEvents.length} ${todayEvents.length === 1 ? "event" : "events"} today${nextEvent ? `. Next up: ${nextEvent.title} at ${formatClock(zoned(nextEvent.start_time), timeFormat)}.` : ". That's everything for today."}`;
 
   const tiles = [
     { label: "Today", val: String(todayEvents.length), note: todayEvents.length === 1 ? "event scheduled" : "events scheduled", href: "/calendar" },
@@ -231,11 +236,12 @@ export default function DashboardPage() {
         className="flex flex-col gap-5 lg:flex-row lg:items-end lg:justify-between"
       >
         <div className="min-w-0">
-          <p className="min-h-5 text-sm font-medium text-muted-foreground">{hydrated ? format(new Date(), "EEEE, MMMM d") : "\u00a0"}</p>
+          <p className="min-h-5 text-sm font-medium text-muted-foreground">{hydrated ? format(now(), "EEEE, MMMM d") : "\u00a0"}</p>
           <h1 className="mt-1.5 text-[34px] font-semibold leading-[1.05] text-foreground sm:text-[44px]">
             {hydrated ? getGreeting() : "Hello"}, {userName}
           </h1>
           <p className="mt-2.5 text-[15px] text-muted-foreground">{daySummary}</p>
+          <TimezoneNote className="mt-2" />
         </div>
         <div className="flex items-center gap-2">
           <Link href="/chat" className="btn btn-secondary">
@@ -356,14 +362,14 @@ export default function DashboardPage() {
                       className="group relative flex gap-4 px-4 py-4 transition-colors hover:bg-secondary/40 sm:px-5"
                     >
                       <div className="tabular w-[68px] shrink-0 pt-0.5 text-[13px] font-semibold text-foreground">
-                        {formatClock(parseISO(ev.start_time), timeFormat)}
+                        {formatClock(zoned(ev.start_time), timeFormat)}
                       </div>
                       <span className="w-[3px] shrink-0 rounded-full" style={{ backgroundColor: priorityColor(ev.priority) }} />
                       <div className={cn("min-w-0 flex-1", past && ev.status === "scheduled" && "opacity-70")}>
                         <div className="flex items-start justify-between gap-3">
                           <div className="min-w-0">
                             <h3 className="truncate font-sans text-[15px] font-semibold tracking-normal text-foreground">{ev.title}</h3>
-                            <p className="mt-0.5 text-[13px] text-muted-foreground">{eventTimeLabel(ev, timeFormat)}</p>
+                            <p className="mt-0.5 text-[13px] text-muted-foreground">{eventTimeLabel(ev, timeFormat, timezone)}</p>
                           </div>
                           {!started && (ev.status ?? "scheduled") === "scheduled" && <span className="chip shrink-0">Upcoming</span>}
                         </div>
@@ -426,7 +432,7 @@ export default function DashboardPage() {
                       { field: "location", value: ev.location },
                       { field: "reminder", value: reminderLabel(ev) },
                     ].filter((detail) => Boolean(detail.value));
-                    const start = parseISO(ev.start_time);
+                    const start = zoned(ev.start_time);
                     return (
                       <li key={ev.id} className="flex gap-3 px-4 py-3.5">
                         <div className="w-10 shrink-0 text-center">
@@ -438,7 +444,7 @@ export default function DashboardPage() {
                             <span className="h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: priorityColor(ev.priority) }} />
                             <span className="truncate">{ev.title}</span>
                           </p>
-                          <p className="mt-0.5 text-[12.5px] text-muted-foreground">{eventTimeLabel(ev, timeFormat)}</p>
+                          <p className="mt-0.5 text-[12.5px] text-muted-foreground">{eventTimeLabel(ev, timeFormat, timezone)}</p>
                           <details className="group mt-1">
                             <summary className="cursor-pointer list-none text-[12px] font-medium text-muted-foreground hover:text-foreground [&::-webkit-details-marker]:hidden">
                               <span className="group-open:hidden">Show details</span><span className="hidden group-open:inline">Hide details</span>

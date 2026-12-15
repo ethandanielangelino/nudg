@@ -43,8 +43,8 @@ export async function GET(request: Request) {
       : { data: [], error: null };
     if (channelError) throw channelError;
     const channelNames = new Map((channels ?? []).map((channel) => [channel.id, channel.channel_type]));
-    const { data: profile } = await supabase.from("profiles").select("time_format").eq("id", claims.userId).maybeSingle();
-    return NextResponse.json({ event: data, timeFormat: profile?.time_format === "24h" ? "24h" : "12h", reminders: (reminders ?? []).map((reminder) => ({ ...reminder, sent_at: reminder.sent_at ?? null, attempts: reminder.attempts ?? 0, channel_type: channelNames.get(reminder.channel_id) ?? "notification" })) });
+    const { data: profile } = await supabase.from("profiles").select("time_format, timezone").eq("id", claims.userId).maybeSingle();
+    return NextResponse.json({ event: data, timeFormat: profile?.time_format === "24h" ? "24h" : "12h", timezone: typeof profile?.timezone === "string" ? profile.timezone : null, reminders: (reminders ?? []).map((reminder) => ({ ...reminder, sent_at: reminder.sent_at ?? null, attempts: reminder.attempts ?? 0, channel_type: channelNames.get(reminder.channel_id) ?? "notification" })) });
   } catch (error) {
     return NextResponse.json({ error: error instanceof Error ? error.message : "Could not load event." }, { status: 500 });
   }

@@ -22,6 +22,7 @@ import { cn } from "@/lib/utils";
 import { useTimeFormat } from "@/components/time-format-provider";
 import { TimePicker } from "@/components/time-picker";
 import { formatClock, type TimeFormat } from "@/lib/time-format";
+import { fromZoned } from "@/lib/zoned";
 import { priorityColor } from "@/lib/priority-color";
 import { describeRecurrence, type RecurrenceRule } from "@/lib/recurrence";
 import { BrandMark, EASE_OUT, Spinner, TypingDots } from "@/components/ui/primitives";
@@ -166,21 +167,16 @@ const SUGGESTED_PROMPTS = [
   { text: "Do I have any meetings next Friday?", icon: CalendarPlus },
 ];
 
-function localDateValue(iso: string) {
-  const value = new Date(iso);
-  return Number.isFinite(value.getTime()) ? format(value, "yyyy-MM-dd") : "";
-}
-
-function localClockValue(iso: string) {
-  const value = new Date(iso);
-  return Number.isFinite(value.getTime()) ? format(value, "HH:mm") : "09:00";
-}
-
 function EventDateTimeField({ value, onChange, timeFormat, label }: { value: string; onChange: (value: string) => void; timeFormat: TimeFormat; label: string }) {
-  const date = localDateValue(value);
-  const clock = localClockValue(value);
+  // The date and time are shown and typed in the account time zone, not the device's.
+  const { timezone, zoned } = useTimeFormat();
+  const shown = zoned(value);
+  const valid = Number.isFinite(shown.getTime());
+  const date = valid ? format(shown, "yyyy-MM-dd") : "";
+  const clock = valid ? format(shown, "HH:mm") : "09:00";
   const apply = (nextDate: string, nextClock: string) => {
-    const parsed = new Date(`${nextDate}T${nextClock}:00`);
+    if (!nextDate) return;
+    const parsed = fromZoned(nextDate, nextClock, timezone);
     if (Number.isFinite(parsed.getTime())) onChange(parsed.toISOString());
   };
   return <div className="mt-1.5 grid grid-cols-2 gap-2"><input type="date" aria-label={`${label} date`} value={date} onChange={(e) => apply(e.target.value, clock)} className="field py-2" /><TimePicker value={clock} onChange={(nextClock) => apply(date, nextClock)} timeFormat={timeFormat} label={`${label} time`} /></div>;
@@ -251,8 +247,9 @@ function MultipleEventConfirmationCard({ events, disabled, saving = false, onCon
 }
 
 function ScheduledEventCard({ event, timeFormat, recurrence, occurrenceCount }: { event: Partial<CalendarEvent> & Pick<CalendarEvent, "title">; timeFormat: TimeFormat; recurrence?: RecurrenceRule | null; occurrenceCount?: number }) {
-  const start = event.start_time ? new Date(event.start_time) : null;
-  const end = event.end_time ? new Date(event.end_time) : null;
+  const { zoned } = useTimeFormat();
+  const start = event.start_time ? zoned(event.start_time) : null;
+  const end = event.end_time ? zoned(event.end_time) : null;
   const validStart = start && Number.isFinite(start.getTime());
   const timeLabel = event.all_day ? "All day"
     : validStart ? `${format(start!, "EEEE, MMMM d · ")}${formatClock(start!, timeFormat)}${event.end_mode === "finish" ? " · Ends when finished" : event.end_mode === "none" ? " · One-time item" : end && Number.isFinite(end.getTime()) && end > start! ? ` – ${formatClock(end, timeFormat)}` : ""}`
@@ -281,7 +278,7 @@ function ScheduledEventCard({ event, timeFormat, recurrence, occurrenceCount }: 
 }
 
 export default function ChatPage() {
-  const { timeFormat } = useTimeFormat();
+  const { timeFormat, zoned } = useTimeFormat();
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [input, setInput] = useState("");
   const [loading, setLoading] = useState(false);
@@ -578,7 +575,7 @@ export default function ChatPage() {
                   {interaction?.type === "confirm_events" && <MultipleEventConfirmationCard events={interaction.events} disabled={busy(interaction.confirmation_status)} saving={confirmingId === msg.id} timeFormat={timeFormat} onConfirm={(events) => void confirmEvents(msg.id, interaction.confirmation_id, events)} />}
                   {interaction?.type === "confirm_event_edit" && <EventConfirmationCard event={interaction.event} disabled={busy(interaction.confirmation_status)} saving={confirmingId === msg.id} timeFormat={timeFormat} buttonLabel={interaction.confirmation_status === "pending" ? "Save changes" : "Changes saved"} onConfirm={(event) => void confirmEventEdit(msg.id, interaction.confirmation_id, event)} />}
                   {interaction?.type === "confirm_event_delete" && (() => {
-                    const date = new Date(interaction.event.start_time);
+                    const date = zoned(interaction.event.start_time);
                     const pending = interaction.confirmation_status === "pending";
                     return <div className="mt-3 overflow-hidden rounded-2xl border border-destructive/25 bg-card">
                       <div className="flex items-start gap-3 p-4">
@@ -599,7 +596,7 @@ export default function ChatPage() {
                     return <div className="mt-3 overflow-hidden rounded-2xl border border-destructive/25 bg-card">
                       <div className="p-4">
                         <p className="text-[14px] font-semibold">Events on {interaction.date}</p>
-                        <ul className="mt-2 max-h-44 space-y-1 overflow-y-auto text-[13px] text-muted-foreground">{interaction.events.map((event) => <li key={event.id} className="flex justify-between gap-3"><span className="truncate">{event.title}</span><span className="tabular shrink-0">{formatClock(new Date(event.start_time), timeFormat)}</span></li>)}</ul>
+                        <ul className="mt-2 max-h-44 space-y-1 overflow-y-auto text-[13px] text-muted-foreground">{interaction.events.map((event) => <li key={event.id} className="flex justify-between gap-3"><span className="truncate">{event.title}</span><span className="tabular shrink-0">{formatClock(zoned(event.start_time), timeFormat)}</span></li>)}</ul>
                       </div>
                       <div className="border-t border-border bg-background/50 px-4 py-3">
                         <button disabled={confirmingId !== null || loading || !pending} onClick={() => void confirmBulkDelete(msg.id, interaction.confirmation_id)} className="btn btn-danger-solid btn-sm">{confirmingId === msg.id ? <><Spinner />Deleting…</> : pending ? `Delete ${interaction.events.length} event${interaction.events.length === 1 ? "" : "s"}` : <><Check className="h-4 w-4" />Deleted</>}</button>
@@ -607,7 +604,7 @@ export default function ChatPage() {
                     </div>;
                   })()}
                   <p className={cn("tabular mt-1.5 text-[11.5px] text-muted-foreground", isUser && "text-right")}>
-                    {formatClock(new Date(msg.created_at), timeFormat)}
+                    {formatClock(zoned(msg.created_at), timeFormat)}
                   </p>
                 </div>
               </motion.div>
