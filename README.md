@@ -24,6 +24,12 @@
   - 🎮 **Discord Webhook**: 100% Free instant server or direct channel notifications.
   - 📱 **WhatsApp (Meta Cloud API)**: Up to 1,000 free service conversations per month.
   - One-click **Test Notification** button on each channel to verify delivery.
+- **Recurring events**: "Gym every Mon, Wed and Fri at 7am" or the Repeat option in the editor. Occurrences are written about 90 days ahead and extended automatically; delete one occurrence or "this & following".
+- **Follow-ups until you respond**: after a reminder, Nudg checks in until the event is marked attended or cancelled (Telegram every 5 min, Discord every 15 min, email once; can be turned off).
+- **Two-way Telegram**: message the bot to schedule or ask about your day; drafts arrive with Confirm/Discard buttons, and reminders have Attended, Cancel and Snooze buttons.
+- **Daily digest**: an optional morning agenda on your active channels at the hour you choose.
+- **Attendance stats**: on-time rate and a 30-day follow-through breakdown on the dashboard.
+- **Assistant memory**: the AI notes lasting facts about you and condenses long conversations; review or forget them in Settings.
 
 ---
 
@@ -47,13 +53,12 @@
 ### 1. Database Setup (Supabase)
 1. Go to [supabase.com](https://supabase.com) and create a free project.
 2. In the Supabase dashboard, open the **SQL Editor**.
-3. Copy and run the entire contents of `supabase/migration.sql` located in this project.
-4. Run `supabase/settings-migration.sql` in the SQL Editor. It adds persisted alert timing, channel uniqueness, and the retry fields used by the reminder worker.
-5. Run `supabase/professional-events-migration.sql` in the SQL Editor. It adds event priority, category, organization, project, and per-event reminder timing. Events set to “Use account default” continue to follow your reminder preference.
-6. Run `supabase/event-actions-migration.sql` in the SQL Editor. It enables reminder links to mark an event attended, completed, or cancelled, and records reminder delivery time.
-7. Run `supabase/reminder-delivery-migration.sql`. This safely upgrades the status options and adds per-channel delivery timestamps, whether or not step 6 was run earlier.
-8. Run `supabase/attendance-reminder-migration.sql`. This adds the `attended_late` event status and enables Telegram reminders to repeat every five minutes until the user marks the event attended or cancelled.
-9. Go to **Project Settings -> API** to copy:
+3. Run these two files, in order:
+   1. `supabase/migrations/20261215000000_baseline.sql`: the full schema.
+   2. `supabase/migrations/20261215000100_recurrence_followups_digest.sql`: recurring events, follow-ups, daily digest, two-way Telegram and assistant memory.
+
+   Both are safe to run more than once, and safe on a database that already ran the older hand-run files (now kept for reference in `supabase/legacy/`). With the Supabase CLI you can instead run `supabase db push`.
+4. Go to **Project Settings -> API** to copy:
    - `Project URL`
    - `publishable key` (never use a `secret` key in browser config)
 
@@ -72,6 +77,10 @@ NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=your-supabase-publishable-key
 # Server only. Use a newly rotated key; never use the exposed key from chat.
 SUPABASE_SECRET_KEY=your-rotated-supabase-secret-key
 CRON_SECRET=long-random-cron-secret
+# Signs reminder links and Telegram buttons. Keep it separate from CRON_SECRET so
+# rotating the cron secret does not break links already sent.
+# Generate once with: openssl rand -base64 32
+ACTION_SIGNING_SECRET=long-random-signing-secret
 # Generate once with: openssl rand -base64 32
 CHANNEL_CONFIG_ENCRYPTION_KEY=base64-encoded-32-byte-key
 
@@ -105,7 +114,7 @@ WHATSAPP_TEMPLATE_LANGUAGE=en_US
 NEXT_PUBLIC_APP_URL=http://localhost:3000
 ```
 
-Telegram attendance buttons use a secure bot callback. In production, set `NEXT_PUBLIC_APP_URL` to the public HTTPS URL for this app; Nudg configures the callback endpoint when it sends the first Telegram reminder.
+Telegram buttons and two-way chat use a bot webhook. In production, set `NEXT_PUBLIC_APP_URL` to the public HTTPS URL for this app; Nudg registers the webhook when you save Settings with Telegram on (and again when it sends a reminder). Telegram only accepts HTTPS, so in local development reminders fall back to link buttons and the bot cannot receive messages. Anyone who messages the bot before linking gets their chat ID back, ready to paste into Settings.
 
 ### 3. Run the Development Server
 ```bash
@@ -115,7 +124,19 @@ Open [http://localhost:3000](http://localhost:3000) to see your app live!
 
 Chat keeps a private per-user conversation history and rolling memory summary. Reminder messages include a signed event-management link. Email, Telegram, and Discord display a **Manage event** button; WhatsApp displays a clickable link, and an approved WhatsApp template can render it as a URL button by setting `WHATSAPP_TEMPLATE_MANAGE_BUTTON_INDEX` to the template button index. Set `NEXT_PUBLIC_APP_URL` to the deployed site URL for production links.
 
-Production reminder delivery runs through the Vercel Cron schedule in `vercel.json`. Add `CRON_SECRET`, `SUPABASE_SECRET_KEY`, and the same `CHANNEL_CONFIG_ENCRYPTION_KEY` to the deployment environment. Vercel Hobby cron jobs run at most once per day, so use `supabase/schedule-reminder-cron.sql` with Supabase Cron for minute-level reminders on Hobby. Local development uses the poller in `npm run dev` and requires `CRON_SECRET` and `SUPABASE_SECRET_KEY` in `.env.local`.
+The reminder worker (`/api/cron/reminders`) also extends recurring events and sends daily digests, so it should run every minute.
+
+Production reminder delivery runs through the Vercel Cron schedule in `vercel.json`. Add `CRON_SECRET`, `SUPABASE_SECRET_KEY`, and the same `CHANNEL_CONFIG_ENCRYPTION_KEY` to the deployment environment. Vercel Hobby cron jobs run at most once per day, so use `supabase/schedule-reminder-cron.sql` with Supabase Cron for minute-level reminders on Hobby. Local development uses the poller in `npm run dev` and requires `CRON_SECRET` and `SUPABASE_SECRET_KEY` in `.env.local`; keep that terminal process running for automatic reminders.
+
+---
+
+## 🧪 Checks
+
+```bash
+npm test           # unit tests (Vitest): dates, recurrence, follow-ups, signing, chat actions, digest, stats
+npm run typecheck  # TypeScript
+npm run lint       # ESLint
+```
 
 ---
 
@@ -124,27 +145,30 @@ Production reminder delivery runs through the Vercel Cron schedule in `vercel.js
 ```
 nudg/
 ├── supabase/
-│   └── migration.sql              # Complete database schema & RLS policies
+│   ├── migrations/                # Schema, in order (idempotent)
+│   ├── legacy/                    # The old hand-run SQL files, for reference
+│   └── schedule-reminder-cron.sql # Optional Supabase Cron for minute-level reminders
+├── tests/                         # Vitest unit tests
 ├── src/
+│   ├── proxy.ts                   # Session refresh and route protection (Next 16 "proxy")
 │   ├── app/
-│   │   ├── (landing)/             # Modern animated marketing home page
+│   │   ├── (landing)/             # Marketing home page
 │   │   ├── (auth)/                # Login, Signup, OAuth callback
-│   │   ├── (dashboard)/
-│   │   │   ├── dashboard/         # Overview metrics, today's schedule, quick add
-│   │   │   ├── calendar/          # Interactive month & week grid
-│   │   │   ├── chat/              # AI Assistant chat with persistent memory
-│   │   │   └── settings/          # WhatsApp, Telegram, Discord, Email configuration
-│   │   ├── api/
-│   │   │   ├── chat/              # Gemini AI parsing & conversation logic
-│   │   │   ├── events/            # Events CRUD
-│   │   │   └── reminders/         # Dispatcher for all 4 notification channels
-│   │   ├── globals.css            # Dark/light theme design system
-│   │   └── layout.tsx             # Root layout with ThemeProvider
-│   ├── components/
-│   │   └── theme-provider.tsx     # SSR-safe dark/light mode toggle
+│   │   ├── (dashboard)/           # dashboard, calendar, chat, settings
+│   │   ├── event-action/          # Signed link page to mark an event attended/cancelled
+│   │   └── api/
+│   │       ├── chat/              # Assistant turns and confirmations
+│   │       ├── events/            # Events CRUD, recurring series
+│   │       ├── cron/reminders/    # Worker: reminders, follow-ups, series, digest
+│   │       ├── telegram/webhook/  # Telegram buttons and two-way chat
+│   │       ├── settings/ memory/ stats/ reminders/ event-actions/
 │   └── lib/
-│       ├── notifications.ts       # WhatsApp, Telegram, Discord, Email sender functions
-│       ├── types.ts               # TypeScript interfaces
-│       ├── utils.ts               # Tailwind helpers
-│       └── supabase/              # Browser, server & proxy clients
+│       ├── chat/                  # ai.ts (Gemini, JSON schema), actions, confirmations, memory, pipeline
+│       ├── dates.ts               # Timezone-aware date parsing
+│       ├── recurrence.ts series.ts# Repeat rules and their stored occurrences
+│       ├── reminder-worker.ts     # Sending, retries, follow-ups, daily digest
+│       ├── follow-ups.ts digest.ts stats.ts
+│       ├── event-actions.ts signing.ts  # Signed links and Telegram buttons
+│       ├── notifications.ts telegram.ts # Channel senders
+│       └── supabase/              # Browser, server, admin and proxy clients
 ```

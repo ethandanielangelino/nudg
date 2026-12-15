@@ -1,96 +1,202 @@
-import { NextResponse } from "next/server";
-import { createClient } from "@supabase/supabase-js";
-import { decryptChannelConfig } from "@/lib/channel-secrets";
-import { createTelegramWebhookSecret, verifyTelegramEventAction } from "@/lib/event-actions";
+import { after, NextResponse } from "next/server";
+import { timingSafeEqual } from "node:crypto";
+import type { SupabaseClient } from "@supabase/supabase-js";
+import type { ActionResult } from "@/lib/chat/actions";
+import { applyConfirmation, kindForProposalType } from "@/lib/chat/confirmations";
+import { summarizeMemory } from "@/lib/chat/memory";
+import { loadChatProfile, runChatTurn, type ChatProfile } from "@/lib/chat/pipeline";
+import { formatAccountClock } from "@/lib/dates";
+import { chatButtonExpiry, createTelegramButton, createTelegramWebhookSecret, verifyTelegramButton } from "@/lib/event-actions";
+import { applyEventStatus, snoozeEventReminder } from "@/lib/event-status";
+import { describeRecurrence, normalizeRecurrenceRule } from "@/lib/recurrence";
+import { adminClient } from "@/lib/supabase/admin";
+import { escapeTelegramHtml, markdownToTelegramHtml, telegramApi, type InlineButton } from "@/lib/telegram";
+import { findTelegramOwner } from "@/lib/telegram-owner";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
+export const maxDuration = 60;
 
-function adminClient() {
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const key = process.env.SUPABASE_SECRET_KEY;
-  if (!url || !key) throw new Error("Server database credentials are not configured.");
-  return createClient(url, key, { auth: { autoRefreshToken: false, persistSession: false } });
+type Draft = { title?: string; start_time?: string; end_time?: string; end_mode?: string; location?: string | null; recurrence?: unknown };
+
+function authorized(request: Request) {
+  const expected = Buffer.from(createTelegramWebhookSecret());
+  const actual = Buffer.from(request.headers.get("x-telegram-bot-api-secret-token") ?? "");
+  return actual.length === expected.length && timingSafeEqual(actual, expected);
 }
 
-async function telegram(method: string, body: Record<string, unknown>) {
-  const token = process.env.TELEGRAM_BOT_TOKEN;
-  if (!token) throw new Error("Telegram bot is not configured.");
-  const response = await fetch(`https://api.telegram.org/bot${token}/${method}`, {
-    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
-  });
-  const result = await response.json() as { ok?: boolean; description?: string };
-  if (!response.ok || !result.ok) throw new Error(result.description || `Telegram ${method} failed.`);
+function draftLine(draft: Draft, profile: ChatProfile) {
+  const date = draft.start_time ? new Date(draft.start_time).toLocaleDateString("en-US", { timeZone: profile.timezone, weekday: "short", month: "short", day: "numeric" }) : "";
+  const start = draft.start_time ? formatAccountClock(draft.start_time, profile.timezone, profile.timeFormat) : "";
+  const end = draft.end_mode === "fixed" && draft.end_time ? ` – ${formatAccountClock(draft.end_time, profile.timezone, profile.timeFormat)}` : "";
+  const rule = normalizeRecurrenceRule(draft.recurrence);
+  return [
+    `<b>${escapeTelegramHtml(draft.title ?? "Event")}</b>`,
+    `${date} · ${start}${end}`,
+    rule ? `🔁 ${escapeTelegramHtml(describeRecurrence(rule))}` : "",
+    draft.location ? `📍 ${escapeTelegramHtml(draft.location)}` : "",
+  ].filter(Boolean).join("\n");
+}
+
+/** Render the assistant's reply and its card as a Telegram message with buttons. */
+function renderTurn(message: string, action: ActionResult | null, profile: ChatProfile) {
+  const parts = [markdownToTelegramHtml(message)];
+  let keyboard: InlineButton[][] | undefined;
+  let replyKeyboard: string[] | undefined;
+  const confirmButtons = (label: string) => {
+    const expiry = chatButtonExpiry();
+    const id = String(action?.confirmation_id);
+    return [[
+      { text: label, callback_data: createTelegramButton({ kind: "confirm", confirmationId: id }, expiry) },
+      { text: "Discard", callback_data: createTelegramButton({ kind: "discard", confirmationId: id }, expiry) },
+    ]];
+  };
+  switch (action?.type) {
+    case "confirm_event":
+    case "confirm_event_edit":
+      parts.push(draftLine(action.event as Draft, profile));
+      keyboard = confirmButtons(action.type === "confirm_event" ? "✓ Add to calendar" : "✓ Save changes");
+      break;
+    case "confirm_events": {
+      const events = action.events as Draft[];
+      parts.push(events.slice(0, 15).map((event) => draftLine(event, profile)).join("\n\n") + (events.length > 15 ? `\n\n…and ${events.length - 15} more` : ""));
+      keyboard = confirmButtons(`✓ Add ${events.length} events`);
+      break;
+    }
+    case "confirm_event_delete":
+      parts.push(draftLine(action.event as Draft, profile));
+      keyboard = confirmButtons("Delete event");
+      break;
+    case "confirm_event_bulk_delete":
+      keyboard = confirmButtons(`Delete ${(action.event_ids as string[]).length} events`);
+      break;
+    case "select_event": {
+      const expiry = chatButtonExpiry();
+      keyboard = (action.options as Array<{ id: string; label: string }>).map((option) => [
+        { text: option.label.slice(0, 60), callback_data: createTelegramButton({ kind: "select", eventId: option.id }, expiry) },
+      ]);
+      break;
+    }
+    case "clarify_event":
+      replyKeyboard = action.options as string[];
+      break;
+    case "schedule_summary": {
+      const events = action.events as Draft[];
+      if (events.length) parts.push(events.slice(0, 20).map((event) => draftLine(event, profile)).join("\n\n"));
+      break;
+    }
+  }
+  return {
+    text: parts.filter(Boolean).join("\n\n").slice(0, 4000),
+    reply_markup: keyboard ? { inline_keyboard: keyboard }
+      : replyKeyboard?.length ? { keyboard: replyKeyboard.map((option) => [{ text: option }]), one_time_keyboard: true, resize_keyboard: true }
+      : { remove_keyboard: true },
+  };
+}
+
+async function chatTurn(supabase: SupabaseClient, userId: string, chatId: number, text: string) {
+  const profile = await loadChatProfile(supabase, userId);
+  await telegramApi("sendChatAction", { chat_id: chatId, action: "typing" }).catch(() => undefined);
+  const result = await runChatTurn(supabase, userId, text.slice(0, 2000), profile);
+  if (result.summarizeMemory) after(() => summarizeMemory(supabase, userId));
+  await telegramApi("sendMessage", { chat_id: chatId, parse_mode: "HTML", ...renderTurn(result.message, result.action, profile) });
+}
+
+async function handleMessage(supabase: SupabaseClient, message: { chat: { id: number; type?: string }; text?: string }) {
+  const chatId = message.chat.id;
+  const text = message.text?.trim();
+  if (!text) return;
+  const owner = await findTelegramOwner(supabase, chatId);
+  if (!owner) {
+    await telegramApi("sendMessage", {
+      chat_id: chatId, parse_mode: "HTML",
+      text: `👋 This chat isn't linked to a Nudg account yet.\n\nYour chat ID is <code>${chatId}</code>. Paste it into <b>Settings → Telegram</b> in Nudg, turn the channel on and save. Then you can message me here to schedule things.`,
+    });
+    return;
+  }
+  if (/^\/(start|help)\b/.test(text)) {
+    await telegramApi("sendMessage", {
+      chat_id: chatId, parse_mode: "HTML",
+      text: "You're connected to Nudg. Message me like you would in the app:\n\n• <i>Dentist Friday at 3pm</i>\n• <i>Gym every Mon, Wed and Fri at 7am</i>\n• <i>What's on tomorrow?</i>\n• <i>Move my 1:1 to Thursday</i>\n\nI'll show a draft first; nothing changes until you tap confirm.",
+    });
+    return;
+  }
+  await chatTurn(supabase, owner.userId, chatId, text);
+}
+
+async function handleCallback(supabase: SupabaseClient, callback: { id: string; data?: string; message?: { chat: { id: number }; message_id: number } }) {
+  const answer = (text: string, alert = false) => telegramApi("answerCallbackQuery", { callback_query_id: callback.id, text, show_alert: alert });
+  const chatId = callback.message?.chat.id;
+  const messageId = callback.message?.message_id;
+  const action = typeof callback.data === "string" ? verifyTelegramButton(callback.data) : null;
+  if (!action || !chatId || !messageId) return answer("This button is invalid or expired.", true);
+  const owner = await findTelegramOwner(supabase, chatId);
+  if (!owner) return answer("This button is not linked to your Nudg account.", true);
+  const clearButtons = () => telegramApi("editMessageReplyMarkup", { chat_id: chatId, message_id: messageId, reply_markup: { inline_keyboard: [] } }).catch(() => undefined);
+
+  switch (action.kind) {
+    case "attended":
+    case "cancelled": {
+      const outcome = await applyEventStatus(supabase, owner.userId, action.eventId, action.kind);
+      if (outcome.kind === "missing") return answer("This event is no longer available.", true);
+      if (outcome.kind === "unchanged") { await clearButtons(); return answer(`Already marked ${outcome.status.replaceAll("_", " ")}.`); }
+      const label = outcome.status === "attended_late" ? "Attended late" : outcome.status === "attended" ? "Attended" : "Cancelled";
+      await answer(`Marked ${label.toLowerCase()}.`);
+      await telegramApi("editMessageText", {
+        chat_id: chatId, message_id: messageId, parse_mode: "HTML", reply_markup: { inline_keyboard: [] },
+        text: `<b>NUDG</b>  ·  <b>EVENT UPDATE</b>\n\n${escapeTelegramHtml(outcome.event.title)}\n<b>Status</b>  ${label}`,
+      });
+      return;
+    }
+    case "snooze": {
+      const snoozed = await snoozeEventReminder(supabase, owner.userId, action.eventId, owner.channelId, action.minutes);
+      if (!snoozed) return answer("This event no longer needs reminders.", true);
+      await clearButtons();
+      return answer(action.minutes === 60 ? "Snoozed for 1 hour." : "Snoozed for 10 minutes.");
+    }
+    case "confirm":
+    case "discard": {
+      const { data: proposal } = await supabase.from("chat_messages").select("metadata").eq("user_id", owner.userId)
+        .contains("metadata", { confirmation_id: action.confirmationId }).maybeSingle();
+      const kind = action.kind === "discard" ? "discard" : kindForProposalType((proposal?.metadata as { type?: string } | null)?.type);
+      if (!proposal || !kind) return answer("This proposal is no longer available.", true);
+      const profile = await loadChatProfile(supabase, owner.userId);
+      const outcome = await applyConfirmation(supabase, owner.userId, { kind, confirmationId: action.confirmationId }, profile.timezone);
+      await clearButtons();
+      if (outcome.status !== 200) return answer(outcome.body.error ?? "That didn't work.", true);
+      await answer(action.kind === "discard" ? "Discarded." : "Done!");
+      await telegramApi("sendMessage", { chat_id: chatId, parse_mode: "HTML", text: `✅ ${escapeTelegramHtml(outcome.body.message ?? "Done.")}` });
+      return;
+    }
+    case "select": {
+      const { data: event } = await supabase.from("events").select("title,start_time").eq("id", action.eventId).eq("user_id", owner.userId).maybeSingle();
+      if (!event) return answer("This event is no longer available.", true);
+      await answer("Got it.");
+      await clearButtons();
+      const profile = await loadChatProfile(supabase, owner.userId);
+      const when = new Date(event.start_time).toLocaleString("en-US", { timeZone: profile.timezone, dateStyle: "medium", timeStyle: "short" });
+      await chatTurn(supabase, owner.userId, chatId, `I mean “${event.title}” on ${when} (event id ${action.eventId}).`);
+      return;
+    }
+  }
 }
 
 export async function POST(request: Request) {
-  const expectedSecret = createTelegramWebhookSecret();
-  if (request.headers.get("x-telegram-bot-api-secret-token") !== expectedSecret) {
-    return NextResponse.json({ error: "Unauthorized webhook." }, { status: 401 });
-  }
-
+  if (!authorized(request)) return NextResponse.json({ error: "Unauthorized webhook." }, { status: 401 });
+  let chatId: number | undefined;
   try {
-    const update = await request.json();
-    const callback = update?.callback_query;
-    if (!callback?.id || !callback?.message?.chat?.id || typeof callback?.data !== "string") {
-      return NextResponse.json({ ok: true });
-    }
-    const action = verifyTelegramEventAction(callback.data);
-    if (!action) {
-      await telegram("answerCallbackQuery", { callback_query_id: callback.id, text: "This event button is invalid or expired.", show_alert: true });
-      return NextResponse.json({ ok: true });
-    }
-
     const supabase = adminClient();
-    const { data: event, error: eventError } = await supabase.from("events")
-      .select("id,user_id,title,start_time,status")
-      .eq("id", action.eventId).maybeSingle();
-    if (eventError) throw eventError;
-    if (!event) {
-      await telegram("answerCallbackQuery", { callback_query_id: callback.id, text: "This event is no longer available.", show_alert: true });
-      return NextResponse.json({ ok: true });
+    const update = await request.json();
+    if (update?.callback_query?.id) {
+      await handleCallback(supabase, update.callback_query);
+    } else if (update?.message?.chat?.id) {
+      chatId = update.message.chat.id;
+      await handleMessage(supabase, update.message);
     }
-
-    const { data: channels, error: channelError } = await supabase.from("reminder_channels")
-      .select("channel_config").eq("user_id", event.user_id).eq("channel_type", "telegram").eq("is_active", true);
-    if (channelError) throw channelError;
-    const isRecipient = (channels ?? []).some((channel) => String(decryptChannelConfig(channel.channel_config).chatId) === String(callback.message.chat.id));
-    if (!isRecipient) {
-      await telegram("answerCallbackQuery", { callback_query_id: callback.id, text: "This button is not linked to your Nudg account.", show_alert: true });
-      return NextResponse.json({ ok: true });
-    }
-    if (event.status !== "scheduled") {
-      await telegram("answerCallbackQuery", { callback_query_id: callback.id, text: `Already marked ${String(event.status).replaceAll("_", " ")}.` });
-      await telegram("editMessageReplyMarkup", { chat_id: callback.message.chat.id, message_id: callback.message.message_id, reply_markup: { inline_keyboard: [] } });
-      return NextResponse.json({ ok: true });
-    }
-
-    const now = new Date();
-    const status = action.status === "attended" && now.getTime() > new Date(event.start_time).getTime() ? "attended_late" : action.status;
-    const { data: updated, error: updateError } = await supabase.from("events").update({ status, updated_at: now.toISOString() })
-      .eq("id", event.id).eq("user_id", event.user_id).eq("status", "scheduled")
-      .select("id,status,title").maybeSingle();
-    if (updateError) throw updateError;
-    if (!updated) {
-      await telegram("answerCallbackQuery", { callback_query_id: callback.id, text: "This event was already updated." });
-      return NextResponse.json({ ok: true });
-    }
-
-    await supabase.from("reminders").update({ repeat_until_action: false }).eq("event_id", event.id).eq("user_id", event.user_id);
-    await supabase.from("reminders").update({ status: "failed", locked_at: null, last_error: `Event ${status.replaceAll("_", " ")}.` })
-      .eq("event_id", event.id).eq("user_id", event.user_id).in("status", ["pending", "processing"]);
-
-    const statusLabel = status === "attended_late" ? "Attended late" : status === "attended" ? "Attended" : "Cancelled";
-    await telegram("answerCallbackQuery", { callback_query_id: callback.id, text: `Marked ${statusLabel.toLowerCase()}.` });
-    await telegram("editMessageText", {
-      chat_id: callback.message.chat.id,
-      message_id: callback.message.message_id,
-      text: `NUDG · EVENT UPDATE\n\n${event.title}\nStatus: ${statusLabel}`,
-      reply_markup: { inline_keyboard: [] },
-    });
-    return NextResponse.json({ ok: true, status });
   } catch (error) {
-    console.error("Telegram callback failed:", error instanceof Error ? error.message : error);
-    return NextResponse.json({ error: "Could not process Telegram event action." }, { status: 500 });
+    console.error("Telegram update failed:", error instanceof Error ? error.message : error);
+    if (chatId) await telegramApi("sendMessage", { chat_id: chatId, text: "Sorry, something went wrong on my side. Please try again in a moment." }).catch(() => undefined);
   }
+  // Always acknowledge, so Telegram does not redeliver the update and repeat a chat turn.
+  return NextResponse.json({ ok: true });
 }

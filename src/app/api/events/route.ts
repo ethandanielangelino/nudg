@@ -1,6 +1,8 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { scheduleEventReminders } from "@/lib/reminders";
+import { normalizeEventInput } from "@/lib/event-input";
+import { createEventSeries, endEventSeries } from "@/lib/series";
 import type { CalendarEvent } from "@/lib/types";
 
 export async function GET(request: Request) {
@@ -38,7 +40,13 @@ export async function GET(request: Request) {
 
   // Optional workflow fields are added by a later migration. Do not let a missing
   // reminder delivery column make the entire calendar disappear.
-  const visibleEvents = data ?? [];
+  // Attach each recurring occurrence's rule so the UI can say how it repeats.
+  const seriesIds = [...new Set((data ?? []).map((event) => event.series_id).filter(Boolean))];
+  const { data: seriesRows } = seriesIds.length
+    ? await supabase.from("event_series").select("id,rule,active").eq("user_id", user.id).in("id", seriesIds)
+    : { data: [] as Array<{ id: string; rule: unknown; active: boolean }> };
+  const rules = new Map((seriesRows ?? []).map((series) => [series.id, series.rule]));
+  const visibleEvents = (data ?? []).map((event) => ({ ...event, recurrence: event.series_id ? rules.get(event.series_id) ?? null : null }));
   const eventIds = visibleEvents.map((event) => event.id);
   if (!eventIds.length) return NextResponse.json({ events: [] });
   const { data: reminders, error: reminderError } = await supabase.from("reminders")
@@ -67,61 +75,21 @@ export async function GET(request: Request) {
 
 export async function POST(request: Request) {
   const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-
-  if (!user) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
+  const { data: { user } } = await supabase.auth.getUser();
+  if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
   try {
-    const body = await request.json();
-    const { title, description, start_time, end_time, all_day, color, location,
-      priority = "normal", category = "general", organization, project, reminder_lead_minutes } = body;
+    const normalized = normalizeEventInput(await request.json());
+    if (!normalized.ok) return NextResponse.json({ error: normalized.error }, { status: 400 });
 
-    if (!title || !start_time || !end_time) {
-      return NextResponse.json(
-        { error: "Title, start time, and end time are required" },
-        { status: 400 }
-      );
+    if (normalized.recurrence) {
+      const { data: profile } = await supabase.from("profiles").select("timezone").eq("id", user.id).maybeSingle();
+      const { series, events } = await createEventSeries(supabase, user.id, normalized.fields, normalized.recurrence, profile?.timezone || "UTC");
+      return NextResponse.json({ event: events[0] ?? null, series, occurrenceCount: events.length });
     }
 
-    if (!new Date(start_time).getTime() || !new Date(end_time).getTime() || new Date(end_time) <= new Date(start_time)) {
-      return NextResponse.json({ error: "End time must be after start time." }, { status: 400 });
-    }
-    if (!["low", "normal", "high", "urgent"].includes(priority)) {
-      return NextResponse.json({ error: "Choose a valid priority." }, { status: 400 });
-    }
-    const lead = reminder_lead_minutes === "default" || reminder_lead_minutes === "" || reminder_lead_minutes == null
-      ? null : Number(reminder_lead_minutes);
-    if (lead !== null && (!Number.isInteger(lead) || lead < 0 || lead > 10080)) {
-      return NextResponse.json({ error: "Reminder time must be between 0 minutes and 7 days." }, { status: 400 });
-    }
-
-    const { data, error } = await supabase
-      .from("events")
-      .insert({
-        user_id: user.id,
-        title,
-        description: description || null,
-        start_time,
-        end_time,
-        all_day: Boolean(all_day),
-        color: color || "#6366f1",
-        location: location || null,
-        priority,
-        category: String(category || "general").trim().slice(0, 60),
-        organization: organization?.trim() || null,
-        project: project?.trim() || null,
-        reminder_lead_minutes: lead,
-      })
-      .select()
-      .single();
-
-    if (error) {
-      return NextResponse.json({ error: error.message }, { status: 500 });
-    }
+    const { data, error } = await supabase.from("events").insert({ ...normalized.fields, user_id: user.id }).select().single();
+    if (error) return NextResponse.json({ error: error.message }, { status: 500 });
 
     let reminderWarning: string | null = null;
     try {
@@ -136,27 +104,18 @@ export async function POST(request: Request) {
   }
 }
 
+/** Edits one event. For a recurring event this changes only that occurrence. */
 export async function PUT(request: Request) {
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   try {
     const body = await request.json();
-    const { id, title, description, start_time, end_time, all_day, color, location,
-      priority = "normal", category = "general", organization, project, reminder_lead_minutes } = body;
-    if (!id || !title || !start_time || !end_time) return NextResponse.json({ error: "Event ID, title, start, and end are required." }, { status: 400 });
-    const start = new Date(start_time), end = new Date(end_time);
-    if (!Number.isFinite(start.getTime()) || !Number.isFinite(end.getTime()) || end <= start) return NextResponse.json({ error: "End time must be after start time." }, { status: 400 });
-    if (!["low", "normal", "high", "urgent"].includes(priority)) return NextResponse.json({ error: "Choose a valid priority." }, { status: 400 });
-    const lead = reminder_lead_minutes === "default" || reminder_lead_minutes === "" || reminder_lead_minutes == null ? null : Number(reminder_lead_minutes);
-    if (lead !== null && (!Number.isInteger(lead) || lead < 0 || lead > 10080)) return NextResponse.json({ error: "Reminder time must be between 0 minutes and 7 days." }, { status: 400 });
-    const { data, error } = await supabase.from("events").update({
-      title: String(title).trim(), description: description || null, start_time, end_time,
-      all_day: Boolean(all_day), color: color || "#6366f1", location: location || null,
-      priority, category: String(category || "general").trim().slice(0, 60),
-      organization: organization?.trim() || null, project: project?.trim() || null,
-      reminder_lead_minutes: lead, updated_at: new Date().toISOString(),
-    }).eq("id", id).eq("user_id", user.id).select().single();
+    if (!body.id) return NextResponse.json({ error: "Event ID is required." }, { status: 400 });
+    const normalized = normalizeEventInput({ ...body, recurrence: null });
+    if (!normalized.ok) return NextResponse.json({ error: normalized.error }, { status: 400 });
+    const { data, error } = await supabase.from("events").update({ ...normalized.fields, updated_at: new Date().toISOString() })
+      .eq("id", body.id).eq("user_id", user.id).select().single();
     if (error) return NextResponse.json({ error: error.message }, { status: 500 });
     let reminderWarning: string | null = null;
     try { await scheduleEventReminders(supabase, user.id, data, true); }
@@ -167,32 +126,35 @@ export async function PUT(request: Request) {
   }
 }
 
+/**
+ * DELETE /api/events?id=…            deletes one event (or one occurrence).
+ * DELETE /api/events?id=…&scope=series  deletes this occurrence and every later
+ *                                      one, and stops the series from repeating.
+ */
 export async function DELETE(request: Request) {
   const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-
-  if (!user) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
+  const { data: { user } } = await supabase.auth.getUser();
+  if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
   const { searchParams } = new URL(request.url);
   const id = searchParams.get("id");
+  if (!id) return NextResponse.json({ error: "Event ID is required" }, { status: 400 });
 
-  if (!id) {
-    return NextResponse.json({ error: "Event ID is required" }, { status: 400 });
+  try {
+    if (searchParams.get("scope") === "series") {
+      const { data: event, error } = await supabase.from("events").select("series_id,start_time").eq("id", id).eq("user_id", user.id).maybeSingle();
+      if (error) throw error;
+      if (!event) return NextResponse.json({ error: "Event not found." }, { status: 404 });
+      if (!event.series_id) return NextResponse.json({ error: "This event does not repeat." }, { status: 400 });
+      // Remove this occurrence too, even if it was already marked attended.
+      await supabase.from("events").delete().eq("id", id).eq("user_id", user.id);
+      const removed = await endEventSeries(supabase, user.id, event.series_id, event.start_time);
+      return NextResponse.json({ success: true, removed: removed + 1 });
+    }
+    const { error } = await supabase.from("events").delete().eq("id", id).eq("user_id", user.id);
+    if (error) throw error;
+    return NextResponse.json({ success: true });
+  } catch (err) {
+    return NextResponse.json({ error: err instanceof Error ? err.message : "Could not delete event." }, { status: 500 });
   }
-
-  const { error } = await supabase
-    .from("events")
-    .delete()
-    .eq("id", id)
-    .eq("user_id", user.id);
-
-  if (error) {
-    return NextResponse.json({ error: error.message }, { status: 500 });
-  }
-
-  return NextResponse.json({ success: true });
 }

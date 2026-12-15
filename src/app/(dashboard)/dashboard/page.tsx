@@ -17,13 +17,35 @@ import { endOfWeek, format, isToday, parseISO } from "date-fns";
 import { createClient } from "@/lib/supabase/client";
 import { CalendarEvent } from "@/lib/types";
 import { cn } from "@/lib/utils";
+import { useTimeFormat } from "@/components/time-format-provider";
+import { formatClock, type TimeFormat } from "@/lib/time-format";
+import { priorityColor } from "@/lib/priority-color";
+import type { AttendanceStats } from "@/lib/stats";
 
 function statusLabel(status?: CalendarEvent["status"]) {
   if (status === "attended_late") return "Attended late";
   return (status || "scheduled").replaceAll("_", " ").replace(/^\w/, (letter) => letter.toUpperCase());
 }
 
+function reminderLabel(event: CalendarEvent) {
+  if (event.reminder_enabled === false) return "No reminder";
+  const lead = event.reminder_lead_minutes;
+  if (lead == null) return "Reminder: account default";
+  if (lead === 0) return "Reminder: at start";
+  if (lead >= 1440) return `Reminder: ${lead / 1440} day(s) before`;
+  if (lead >= 60) return `Reminder: ${lead / 60} hour(s) before`;
+  return `Reminder: ${lead} min before`;
+}
+
+function eventTimeLabel(event: CalendarEvent, timeFormat: TimeFormat, withDate = false) {
+  const start = withDate ? `${format(parseISO(event.start_time), "EEE, MMM d · ")}${formatClock(parseISO(event.start_time), timeFormat)}` : formatClock(parseISO(event.start_time), timeFormat);
+  if (event.end_mode === "finish") return `${start} · Ends when finished`;
+  if (event.end_mode === "none") return `${start} · One-time item`;
+  return `${start} – ${formatClock(parseISO(event.end_time), timeFormat)}`;
+}
+
 export default function DashboardPage() {
+  const { timeFormat } = useTimeFormat();
   const [events, setEvents] = useState<CalendarEvent[]>([]);
   const [eventsError, setEventsError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
@@ -33,6 +55,7 @@ export default function DashboardPage() {
   const [quickMessage, setQuickMessage] = useState<string | null>(null);
   const [quickNeedsChat, setQuickNeedsChat] = useState(false);
   const [activeChannels, setActiveChannels] = useState<string[]>([]);
+  const [stats, setStats] = useState<{ week: AttendanceStats; month: AttendanceStats } | null>(null);
   const supabase = createClient();
 
   useEffect(() => {
@@ -46,19 +69,25 @@ export default function DashboardPage() {
     } = await supabase.auth.getUser();
 
     if (user) {
-      setUserName(user.user_metadata?.full_name || user.email?.split("@")[0] || "Friend");
-
-      // Use the same authenticated event endpoint as the calendar. The old
-      // direct query required an optional status column and could silently
-      // turn a query error into an empty overview.
-      const [eventResponse, { data: channels }] = await Promise.all([
+      const [eventResponse, settingsResponse, { data: channels }, statsResponse] = await Promise.all([
         fetch("/api/events", { cache: "no-store" }),
+        fetch("/api/settings", { cache: "no-store" }),
         supabase
           .from("reminder_channels")
           .select("channel_type")
           .eq("user_id", user.id)
           .eq("is_active", true),
+        fetch("/api/stats", { cache: "no-store" }).catch(() => null),
       ]);
+      if (statsResponse?.ok) setStats(await statsResponse.json());
+
+      const settingsResult = await settingsResponse.json();
+      const fallbackName = user.user_metadata?.full_name || user.email?.split("@")[0] || "Friend";
+      setUserName(
+        settingsResponse.ok && typeof settingsResult.preferredName === "string" && settingsResult.preferredName.trim()
+          ? settingsResult.preferredName.trim()
+          : fallbackName
+      );
 
       const eventResult = await eventResponse.json();
       if (!eventResponse.ok) {
@@ -89,9 +118,13 @@ export default function DashboardPage() {
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Could not schedule that event.");
-      if (data.action?.type === "clarify_event" || data.action?.type === "confirm_event") {
+      if (["clarify_event", "confirm_event", "confirm_events", "select_event"].includes(data.action?.type)) {
         setQuickInput("");
-        setQuickMessage("Your assistant has prepared the next step. Open chat to answer and confirm the event.");
+        setQuickMessage(
+          data.action.type === "clarify_event" || data.action.type === "select_event"
+            ? "Your assistant needs one more detail. Open chat to continue."
+            : "Review and confirm the draft in chat to add it to your calendar."
+        );
         setQuickNeedsChat(true);
         return;
       }
@@ -233,10 +266,12 @@ export default function DashboardPage() {
             href: "/settings",
           },
           {
-            label: "Assistant Memory",
-            val: "Ask Nudg",
-            note: "Plan it in plain language",
-            href: "/chat",
+            label: "On Time · 7 Days",
+            val: stats?.week.onTimeRate == null ? "—" : `${Math.round(stats.week.onTimeRate * 100)}%`,
+            note: !stats || stats.week.onTime + stats.week.late === 0
+              ? "Mark events attended to track"
+              : stats.week.onTimeStreak > 1 ? `${stats.week.onTimeStreak} on time in a row` : `${stats.week.onTime + stats.week.late} attended`,
+            href: "/calendar",
           },
         ].map((m) => (
           <Link key={m.label} href={m.href} className="group rounded-2xl border border-border bg-card p-4 transition duration-200 hover:-translate-y-0.5 hover:border-accent/50 hover:shadow-md sm:p-5">
@@ -290,7 +325,7 @@ export default function DashboardPage() {
                   <div className="flex items-start gap-3">
                     <div
                       className="mt-1 h-3 w-3 rounded-full flex-shrink-0"
-                      style={{ backgroundColor: ev.color || "#ff4d24" }}
+                      style={{ backgroundColor: priorityColor(ev.priority) }}
                     />
                     <div>
                       <h4 className="font-semibold text-foreground text-sm">{ev.title}</h4>
@@ -300,7 +335,7 @@ export default function DashboardPage() {
                       <div className="flex items-center gap-2 text-[11px] font-mono text-muted-foreground mt-1.5">
                         <Clock className="h-3 w-3" />
                         <span>
-                          {format(parseISO(ev.start_time), "p")} – {format(parseISO(ev.end_time), "p")}
+                          {eventTimeLabel(ev, timeFormat)}
                         </span>
                       </div>
                       <div className="mt-2 flex flex-wrap gap-1.5 text-[10px]">
@@ -310,7 +345,7 @@ export default function DashboardPage() {
                         {ev.organization && <span className="rounded-full bg-secondary px-2 py-1">{ev.organization}</span>}
                         {ev.project && <span className="rounded-full bg-secondary px-2 py-1">Project: {ev.project}</span>}
                         {ev.location && <span className="rounded-full bg-secondary px-2 py-1">{ev.location}</span>}
-                        <span className="rounded-full bg-primary/10 px-2 py-1 text-primary">Reminder: {ev.reminder_lead_minutes == null ? "account default" : ev.reminder_lead_minutes === 0 ? "at start" : `${ev.reminder_lead_minutes} min before`}</span>
+                        <span className="rounded-full bg-primary/10 px-2 py-1 text-primary">{reminderLabel(ev)}</span>
                       </div>
                     </div>
                   </div>
@@ -351,27 +386,72 @@ export default function DashboardPage() {
                   No upcoming events this week.
                 </p>
               ) : (
-                upcomingEvents.map((ev) => (
-                  <div
-                    key={ev.id}
-                    className="flex items-start gap-3 pb-2.5 border-b border-border/60 last:border-0 last:pb-0"
-                  >
+                upcomingEvents.map((ev) => {
+                  const details = [
+                    { field: "status", value: statusLabel(ev.status) },
+                    { field: "priority", value: ev.priority ? `${ev.priority} priority` : "normal priority" },
+                    { field: "category", value: ev.category || "general" },
+                    { field: "organization", value: ev.organization },
+                    { field: "project", value: ev.project },
+                    { field: "location", value: ev.location },
+                    { field: "reminder", value: reminderLabel(ev) },
+                  ].filter((detail) => Boolean(detail.value));
+
+                  return (
                     <div
-                      className="mt-1 h-2 w-2 rounded-full flex-shrink-0"
-                      style={{ backgroundColor: ev.color || "#ff4d24" }}
-                    />
-                    <div className="min-w-0 flex-1">
-                      <p className="text-xs font-semibold text-foreground truncate">{ev.title}</p>
-                      <p className="text-[10px] text-muted-foreground font-mono mt-0.5">
-                        {format(parseISO(ev.start_time), "EEE, MMM d • p")}
-                      </p>
-                      <div className="mt-1 flex flex-wrap gap-1">{[statusLabel(ev.status), ev.priority ? `${ev.priority} priority` : "normal priority", ev.category || "general", ev.organization, ev.project, ev.location, `Reminder: ${ev.reminder_lead_minutes == null ? "account default" : ev.reminder_lead_minutes === 0 ? "at start" : ev.reminder_lead_minutes >= 1440 ? `${ev.reminder_lead_minutes / 1440} day(s) before` : ev.reminder_lead_minutes >= 60 ? `${ev.reminder_lead_minutes / 60} hour(s) before` : `${ev.reminder_lead_minutes} min before`}`].filter(Boolean).map((detail) => <span key={detail} className="rounded bg-secondary px-1.5 py-0.5 text-[9px] capitalize">{detail}</span>)}</div>
+                      key={ev.id}
+                      className="flex items-start gap-3 pb-2.5 border-b border-border/60 last:border-0 last:pb-0"
+                    >
+                      <div
+                        className="mt-1 h-2 w-2 rounded-full flex-shrink-0"
+                        style={{ backgroundColor: priorityColor(ev.priority) }}
+                      />
+                      <div className="min-w-0 flex-1">
+                        <p className="text-xs font-semibold text-foreground truncate">{ev.title}</p>
+                        <p className="text-[10px] text-muted-foreground font-mono mt-0.5">
+                          {eventTimeLabel(ev, timeFormat, true)}
+                        </p>
+                        <div className="mt-1 flex flex-wrap gap-1">{details.map(({ field, value }) => <span key={field} className="rounded bg-secondary px-1.5 py-0.5 text-[9px] capitalize">{value}</span>)}</div>
+                      </div>
                     </div>
-                  </div>
-                ))
+                  );
+                })
               )}
             </div>
           </div>
+
+          {/* Attendance Widget */}
+          {stats && stats.month.total > 0 && (
+            <div className="rounded-xl border border-border bg-secondary/30 p-4 space-y-3">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-mono uppercase tracking-wider text-muted-foreground">Follow-through · 30 days</span>
+                <span className="text-[11px] text-muted-foreground">{stats.month.total} past events</span>
+              </div>
+              <div className="flex h-2 overflow-hidden rounded-full bg-border" role="img" aria-label="Breakdown of past events by outcome">
+                {([
+                  [stats.month.onTime, "bg-emerald-500"],
+                  [stats.month.late, "bg-amber-500"],
+                  [stats.month.completed, "bg-sky-500"],
+                  [stats.month.cancelled, "bg-slate-400"],
+                ] as const).map(([count, tone], index) => count > 0 && <div key={index} className={tone} style={{ width: `${(count / stats.month.total) * 100}%` }} />)}
+              </div>
+              <dl className="grid grid-cols-2 gap-x-3 gap-y-1.5 text-[11px]">
+                {([
+                  ["On time", stats.month.onTime, "bg-emerald-500"],
+                  ["Late", stats.month.late, "bg-amber-500"],
+                  ["Completed", stats.month.completed, "bg-sky-500"],
+                  ["Cancelled", stats.month.cancelled, "bg-slate-400"],
+                  ["No response", stats.month.noResponse, "bg-border"],
+                ] as const).map(([label, count, tone]) => (
+                  <div key={label} className="flex items-center justify-between gap-2">
+                    <dt className="flex items-center gap-1.5 text-muted-foreground"><span className={cn("h-2 w-2 rounded-full", tone)} />{label}</dt>
+                    <dd className="font-mono font-semibold text-foreground">{count}</dd>
+                  </div>
+                ))}
+              </dl>
+              {stats.month.noResponse > 0 && <p className="text-[11px] leading-4 text-muted-foreground">Tap “Attended” in a reminder, or turn on follow-ups in Settings, so Nudg can track every event.</p>}
+            </div>
+          )}
 
           {/* Connected Channels Widget */}
           <div className="rounded-xl border border-border bg-secondary/30 p-4 space-y-3">

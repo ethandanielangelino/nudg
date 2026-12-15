@@ -1,4 +1,4 @@
-import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
+import { createCipheriv, createDecipheriv, createHmac, randomBytes } from "node:crypto";
 
 const ENCRYPTED_PREFIX = "enc:v1:";
 
@@ -47,4 +47,22 @@ export function decryptChannelConfig(value: unknown): Record<string, string> {
   return Object.fromEntries(
     Object.entries(parsed).filter((entry): entry is [string, string] => typeof entry[1] === "string")
   );
+}
+
+/** The address a channel sends to: email, Telegram chat ID, Discord webhook or phone number. */
+export function channelDestination(channelType: string, config: Record<string, string>) {
+  const value = channelType === "email" ? config.email
+    : channelType === "telegram" ? config.chatId
+    : channelType === "discord" ? config.webhookUrl
+    : channelType === "whatsapp" ? config.phoneNumber
+    : undefined;
+  return value?.trim() || "";
+}
+
+/**
+ * A keyed hash of a channel destination, stored in plain sight so an incoming
+ * Telegram message can be matched to its owner without decrypting every row.
+ */
+export function destinationLookupHash(channelType: string, destination: string) {
+  return createHmac("sha256", getEncryptionKey()).update(`lookup:${channelType}:${destination.trim()}`).digest("hex");
 }

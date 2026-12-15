@@ -7,6 +7,7 @@ import {
   sendTelegramReminder,
   sendDiscordReminder,
   sendWhatsAppReminder,
+  type NotificationPayload,
 } from "@/lib/notifications";
 
 // POST /api/reminders: Send a test reminder using the signed-in user's saved channel.
@@ -29,12 +30,14 @@ export async function POST(request: Request) {
 
     const { data: channel, error: channelError } = await supabase
       .from("reminder_channels")
-      .select("channel_type, channel_config")
+      .select("channel_type, channel_config, is_active")
       .eq("user_id", user.id)
       .eq("channel_type", channelType)
       .maybeSingle();
     if (channelError) throw channelError;
     if (!channel) return NextResponse.json({ error: "Save this channel before testing it." }, { status: 400 });
+    if (!channel.is_active) return NextResponse.json({ error: "Enable this channel before testing it." }, { status: 400 });
+    const { data: profile } = await supabase.from("profiles").select("timezone,time_format").eq("id", user.id).maybeSingle();
 
     const config = decryptChannelConfig(channel.channel_config);
     const to = channelType === "email" ? config.email
@@ -56,11 +59,13 @@ export async function POST(request: Request) {
     }
 
     let result;
-    const payload = {
+    const payload: NotificationPayload = {
       to,
       title: "Test notification from Nudg",
       description: "Your reminder channel is connected.",
       startTime: new Date().toISOString(),
+      timezone: profile?.timezone || undefined,
+      timeFormat: profile?.time_format === "24h" ? "24h" : "12h",
     };
 
     switch (channelType) {

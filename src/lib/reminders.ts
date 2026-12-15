@@ -1,11 +1,11 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { CalendarEvent } from "@/lib/types";
-import { decryptChannelConfig } from "@/lib/channel-secrets";
+import { channelDestination, decryptChannelConfig } from "@/lib/channel-secrets";
 
 export async function scheduleEventReminders(
   supabase: SupabaseClient,
   userId: string,
-  event: Pick<CalendarEvent, "id" | "start_time" | "reminder_lead_minutes">,
+  event: Pick<CalendarEvent, "id" | "start_time" | "reminder_lead_minutes" | "reminder_enabled">,
   refreshExisting = false
 ) {
   const [{ data: profile, error: profileError }, { data: channels, error: channelError }] = await Promise.all([
@@ -15,16 +15,20 @@ export async function scheduleEventReminders(
   if (profileError) throw profileError;
   if (channelError) throw channelError;
 
+  if (event.reminder_enabled === false) {
+    if (refreshExisting) {
+      const { error } = await supabase.from("reminders").update({
+        status: "failed", locked_at: null, repeat_until_action: false, last_error: "No reminder requested for this event.",
+      }).eq("user_id", userId).eq("event_id", event.id).in("status", ["pending", "failed", "sent"]);
+      if (error) throw error;
+    }
+    return 0;
+  }
+
   const startAt = new Date(event.start_time).getTime();
   const now = Date.now();
-  const readyChannels = (channels ?? []).filter((channel) => {
-    const config = decryptChannelConfig(channel.channel_config);
-    const destination = channel.channel_type === "email" ? config.email
-      : channel.channel_type === "telegram" ? config.chatId
-      : channel.channel_type === "discord" ? config.webhookUrl
-      : config.phoneNumber;
-    return Boolean(destination?.trim());
-  });
+  const readyChannels = (channels ?? []).filter((channel) =>
+    Boolean(channelDestination(channel.channel_type, decryptChannelConfig(channel.channel_config))));
   if (!Number.isFinite(startAt) || startAt <= now || !readyChannels.length) {
     if (refreshExisting) {
       const message = !Number.isFinite(startAt) || startAt <= now
@@ -47,6 +51,8 @@ export async function scheduleEventReminders(
         remind_at: remindAt,
         status: "pending",
         attempts: 0,
+        follow_up_count: 0,
+        repeat_until_action: false,
         last_error: null,
         locked_at: null,
       }).eq("user_id", userId).eq("event_id", event.id)

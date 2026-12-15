@@ -17,6 +17,7 @@ export interface CalendarEvent {
   description: string | null;
   start_time: string;
   end_time: string;
+  end_mode?: "fixed" | "finish" | "none";
   all_day: boolean;
   color: string;
   location: string | null;
@@ -25,6 +26,10 @@ export interface CalendarEvent {
   organization: string | null;
   project: string | null;
   reminder_lead_minutes: number | null;
+  reminder_enabled?: boolean;
+  series_id?: string | null;
+  series_index?: number | null;
+  recurrence?: import("@/lib/recurrence").RecurrenceRule | null;
   status?: "scheduled" | "attended" | "attended_late" | "completed" | "cancelled";
   reminder_deliveries?: Array<{
     channel_type: string;

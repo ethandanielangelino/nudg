@@ -4,7 +4,7 @@ import path from "node:path";
 
 const projectRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const nextCli = path.join(projectRoot, "node_modules", "next", "dist", "bin", "next");
-const next = spawn(process.execPath, [nextCli, "dev"], {
+const next = spawn(process.execPath, [nextCli, "dev", "--webpack"], {
   cwd: projectRoot,
   env: process.env,
   stdio: ["inherit", "pipe", "pipe"],

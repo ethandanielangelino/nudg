@@ -19,6 +19,7 @@ import {
 import { useTheme } from "@/components/theme-provider";
 import { createClient } from "@/lib/supabase/client";
 import { cn } from "@/lib/utils";
+import { TimeFormatProvider } from "@/components/time-format-provider";
 
 const NAV_ITEMS = [
   { href: "/dashboard", label: "Overview", icon: LayoutDashboard },
@@ -43,12 +44,32 @@ export default function DashboardLayout({ children }: { children: ReactNode }) {
       } = await supabase.auth.getUser();
       if (user) {
         setUserEmail(user.email || null);
-        setUserName(
-          user.user_metadata?.full_name || user.email?.split("@")[0] || "User"
-        );
+        const fallbackName = user.user_metadata?.full_name || user.email?.split("@")[0] || "User";
+        try {
+          const response = await fetch("/api/settings", { cache: "no-store" });
+          const settings = await response.json();
+          setUserName(
+            response.ok && typeof settings.preferredName === "string" && settings.preferredName.trim()
+              ? settings.preferredName.trim()
+              : fallbackName
+          );
+        } catch {
+          setUserName(fallbackName);
+        }
       }
     }
     loadUser();
+
+    const handlePreferredName = (event: Event) => {
+      const customEvent = event as CustomEvent<string>;
+      if (typeof customEvent.detail === "string" && customEvent.detail.trim()) {
+        setUserName(customEvent.detail.trim());
+      }
+    };
+    window.addEventListener("nudg:preferred-name", handlePreferredName);
+    return () => {
+      window.removeEventListener("nudg:preferred-name", handlePreferredName);
+    };
   }, []);
 
   async function handleSignOut() {
@@ -57,6 +78,7 @@ export default function DashboardLayout({ children }: { children: ReactNode }) {
   }
 
   return (
+    <TimeFormatProvider>
     <div className="flex h-screen overflow-hidden bg-background text-foreground">
       {/* ── Desktop Sidebar ── */}
       <aside className="hidden md:flex w-64 flex-col border-r border-border bg-card">
@@ -237,5 +259,6 @@ export default function DashboardLayout({ children }: { children: ReactNode }) {
         </main>
       </div>
     </div>
+    </TimeFormatProvider>
   );
 }
