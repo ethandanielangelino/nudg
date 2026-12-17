@@ -6,6 +6,7 @@ import { Check, CheckCheck, RotateCcw, X } from "lucide-react";
 import type { CalendarEvent } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { Spinner } from "@/components/ui/primitives";
+import { primaryOutcome } from "@/lib/event-kind";
 
 type Status = NonNullable<CalendarEvent["status"]>;
 type Target = "attended" | "completed" | "cancelled" | "scheduled";
@@ -47,10 +48,11 @@ export async function requestEventStatus(id: string, status: Target): Promise<{ 
 
 /**
  * Attended / Completed / Cancelled buttons for a scheduled event, or the
- * outcome with an Undo button once one is set.
+ * outcome with an Undo button once one is set. Tasks (deadlines, "ends when
+ * finished", one-time items) lead with Completed; everything else with Attended.
  */
 export function EventStatusControls({ event, onChange, variant = "full" }: {
-  event: Pick<CalendarEvent, "id" | "status" | "start_time">;
+  event: Pick<CalendarEvent, "id" | "status" | "start_time" | "category" | "end_mode">;
   onChange: (status: Status) => void;
   variant?: "full" | "compact";
 }) {
@@ -60,6 +62,7 @@ export function EventStatusControls({ event, onChange, variant = "full" }: {
   const started = Date.now() >= Date.parse(event.start_time);
   const late = Date.now() > Date.parse(event.start_time) + GRACE_MS;
   const compact = variant === "compact";
+  const task = primaryOutcome(event) === "completed";
 
   async function change(target: Target) {
     if (pending) return;
@@ -98,18 +101,23 @@ export function EventStatusControls({ event, onChange, variant = "full" }: {
           <motion.div key="choose" initial={{ opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -4 }} transition={{ duration: 0.15 }}>
             {compact ? (
               <div className="flex flex-wrap gap-1.5">
-                {button("attended", "Attended", Check, "btn-secondary hover:border-emerald-500/50 hover:text-emerald-700 dark:hover:text-emerald-300")}
+                {task
+                  ? button("completed", "Done", CheckCheck, "btn-secondary hover:border-sky-500/50 hover:text-sky-700 dark:hover:text-sky-300")
+                  : button("attended", "Attended", Check, "btn-secondary hover:border-emerald-500/50 hover:text-emerald-700 dark:hover:text-emerald-300")}
                 {button("cancelled", "Cancelled", X, "btn-ghost hover:!text-destructive")}
               </div>
             ) : (
               <>
                 <div className="flex flex-col gap-2 sm:flex-row">
+                  {task && button("completed", "Completed", CheckCheck, "btn-secondary hover:border-sky-500/50 hover:text-sky-700 dark:hover:text-sky-300")}
                   {button("attended", "Attended", Check, "btn-secondary hover:border-emerald-500/50 hover:text-emerald-700 dark:hover:text-emerald-300")}
-                  {button("completed", "Completed", CheckCheck, "btn-secondary hover:border-sky-500/50 hover:text-sky-700 dark:hover:text-sky-300")}
+                  {!task && button("completed", "Completed", CheckCheck, "btn-secondary hover:border-sky-500/50 hover:text-sky-700 dark:hover:text-sky-300")}
                   {button("cancelled", "Cancelled", X, "btn-secondary hover:border-destructive/40 hover:text-destructive")}
                 </div>
                 <p className="mt-2 text-[12px] text-muted-foreground">
-                  {late
+                  {task
+                    ? "This looks like a task, so Completed comes first. Completed has no on-time check."
+                    : late
                     ? "This started more than 15 minutes ago, so Attended will count as late."
                     : started
                       ? "Attended now still counts as on time (up to 15 minutes after the start)."

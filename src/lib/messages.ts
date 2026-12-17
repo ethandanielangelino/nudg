@@ -3,6 +3,7 @@
  * Pure functions only: notifications.ts does the sending.
  */
 import type { TimeFormat } from "@/lib/time-format";
+import { primaryOutcome } from "@/lib/event-kind";
 
 export const BRAND = "nudg.";
 const ACCENT = "#e65332";
@@ -115,7 +116,7 @@ function capitalize(value: string) {
   return value.charAt(0).toUpperCase() + value.slice(1);
 }
 
-function actionUrl(manageUrl: string, status: "attended" | "cancelled") {
+function actionUrl(manageUrl: string, status: "attended" | "completed" | "cancelled") {
   const url = new URL(manageUrl);
   url.searchParams.set("action", status);
   return url.toString();
@@ -136,7 +137,9 @@ export function reminderContent(input: ReminderInput, now = new Date()): Reminde
   }
   const started = Date.parse(input.startTime) <= now.getTime() + 60_000;
   const relative = startsLabel(input.startTime, now);
-  const headline = input.isFollowUp && started ? "Did you make it?" : relative;
+  const task = primaryOutcome({ category: input.category, end_mode: input.endMode }) === "completed";
+  const question = task ? "Is it done?" : "Did you make it?";
+  const headline = input.isFollowUp && started ? question : relative;
   const meta = [
     input.priority === "urgent" ? "Urgent" : input.priority === "high" ? "High priority" : null,
     input.category && input.category !== "general" ? capitalize(input.category) : null,
@@ -144,7 +147,9 @@ export function reminderContent(input: ReminderInput, now = new Date()): Reminde
   ].filter((item): item is string => Boolean(item));
   const when = whenLabel(input, now);
   const followUpActions = input.manageUrl && input.isFollowUp ? [
-    { label: "I attended", url: actionUrl(input.manageUrl, "attended"), primary: true },
+    task
+      ? { label: "Mark done", url: actionUrl(input.manageUrl, "completed"), primary: true }
+      : { label: "I attended", url: actionUrl(input.manageUrl, "attended"), primary: true },
     { label: "Cancel event", url: actionUrl(input.manageUrl, "cancelled") },
   ] : [];
   return {
@@ -157,7 +162,7 @@ export function reminderContent(input: ReminderInput, now = new Date()): Reminde
     note: input.followUpNote,
     manageUrl: input.manageUrl,
     actions: followUpActions.length ? followUpActions : input.manageUrl ? [{ label: "Open event", url: input.manageUrl, primary: true }] : [],
-    subject: input.isFollowUp && started ? `Did you make it? ${input.title}` : `${input.title} · ${relative.toLowerCase()}`,
+    subject: input.isFollowUp && started ? `${question} ${input.title}` : `${input.title} · ${relative.toLowerCase()}`,
     isTest: false,
   };
 }

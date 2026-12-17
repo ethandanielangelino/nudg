@@ -136,11 +136,12 @@ async function handleCallback(supabase: SupabaseClient, callback: { id: string; 
 
   switch (action.kind) {
     case "attended":
+    case "completed":
     case "cancelled": {
       const outcome = await applyEventStatus(supabase, owner.userId, action.eventId, action.kind);
       if (outcome.kind === "missing") return answer("This event is no longer available.", true);
       if (outcome.kind === "unchanged") { await clearButtons(); return answer(`Already marked ${outcome.status.replaceAll("_", " ")}.`); }
-      const label = outcome.status === "attended_late" ? "Attended late" : outcome.status === "attended" ? "Attended" : "Cancelled";
+      const label = outcome.status === "attended_late" ? "Attended late" : outcome.status === "attended" ? "Attended" : outcome.status === "completed" ? "Done" : "Cancelled";
       await answer(`Marked ${label.toLowerCase()}.`);
       await telegramApi("editMessageText", {
         chat_id: chatId, message_id: messageId, parse_mode: "HTML", reply_markup: { inline_keyboard: [] },

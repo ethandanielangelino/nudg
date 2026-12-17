@@ -32,6 +32,7 @@ describe("Telegram buttons", () => {
   const actions: TelegramButtonAction[] = [
     { kind: "attended", eventId: EVENT },
     { kind: "cancelled", eventId: EVENT },
+    { kind: "completed", eventId: EVENT },
     { kind: "snooze", eventId: EVENT, minutes: 10 },
     { kind: "snooze", eventId: EVENT, minutes: 60 },
     { kind: "confirm", confirmationId: EVENT },

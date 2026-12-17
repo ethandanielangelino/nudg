@@ -3,6 +3,7 @@ import { channelDestination, decryptChannelConfig } from "@/lib/channel-secrets"
 import { dateKeyInTimezone, localDateRangeFromKey } from "@/lib/dates";
 import { buildDigest, digestDue, type DigestProfile } from "@/lib/digest";
 import { createEventActionToken, createTelegramButton, eventButtonExpiry } from "@/lib/event-actions";
+import { primaryOutcome } from "@/lib/event-kind";
 import { followUpNote, nextFollowUpAt } from "@/lib/follow-ups";
 import {
   sendDiscordReminder, sendEmailReminder, sendPlainMessage, sendTelegramReminder, sendWhatsAppReminder,
@@ -158,7 +159,9 @@ async function sendOne(
       telegramWebhookOrigin: appOrigin,
       telegramButtons: [
         [
-          { text: "✓ Attended", callback_data: createTelegramButton({ kind: "attended", eventId: event.id }, buttonExpiry) },
+          primaryOutcome(event) === "completed"
+            ? { text: "✓ Done", callback_data: createTelegramButton({ kind: "completed", eventId: event.id }, buttonExpiry) }
+            : { text: "✓ Attended", callback_data: createTelegramButton({ kind: "attended", eventId: event.id }, buttonExpiry) },
           { text: "✕ Cancel event", callback_data: createTelegramButton({ kind: "cancelled", eventId: event.id }, buttonExpiry) },
         ],
         [

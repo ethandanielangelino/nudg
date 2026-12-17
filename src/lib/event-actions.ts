@@ -42,12 +42,13 @@ export function verifyEventActionToken(token: string, now = Date.now()): ActionT
 export type TelegramButtonAction =
   | { kind: "attended"; eventId: string }
   | { kind: "cancelled"; eventId: string }
+  | { kind: "completed"; eventId: string }
   | { kind: "snooze"; eventId: string; minutes: 10 | 60 }
   | { kind: "confirm"; confirmationId: string }
   | { kind: "discard"; confirmationId: string }
   | { kind: "select"; eventId: string };
 
-const CODES = { attended: "a", cancelled: "c", snooze10: "z1", snooze60: "z2", confirm: "k", discard: "x", select: "s" } as const;
+const CODES = { attended: "a", cancelled: "c", completed: "d", snooze10: "z1", snooze60: "z2", confirm: "k", discard: "x", select: "s" } as const;
 
 function packUuid(uuid: string) {
   const hex = uuid.replaceAll("-", "");
@@ -87,6 +88,7 @@ export function verifyTelegramButton(value: string, now = Date.now()): TelegramB
   switch (code) {
     case CODES.attended: return { kind: "attended", eventId: id };
     case CODES.cancelled: return { kind: "cancelled", eventId: id };
+    case CODES.completed: return { kind: "completed", eventId: id };
     case CODES.snooze10: return { kind: "snooze", eventId: id, minutes: 10 };
     case CODES.snooze60: return { kind: "snooze", eventId: id, minutes: 60 };
     case CODES.confirm: return { kind: "confirm", confirmationId: id };

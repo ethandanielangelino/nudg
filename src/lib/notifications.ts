@@ -6,6 +6,8 @@ import {
   type PlainMessage, type ReminderInput,
 } from "@/lib/messages";
 
+import { primaryOutcome } from "@/lib/event-kind";
+
 export type { PlainMessage } from "@/lib/messages";
 
 /** Wording and layout live in lib/messages; this file only delivers. */
@@ -49,7 +51,7 @@ function discordWebhook(to: string) {
   return webhook;
 }
 
-function actionUrl(manageUrl: string, status: "attended" | "cancelled") {
+function actionUrl(manageUrl: string, status: "attended" | "completed" | "cancelled") {
   const url = new URL(manageUrl);
   url.searchParams.set("action", status);
   return url.toString();
@@ -93,7 +95,7 @@ export async function sendTelegramReminder(payload: NotificationPayload) {
   const keyboard = [
     ...(callbackActionsReady
       ? payload.telegramButtons!
-      : publicManageUrl ? [[{ text: "✓ Attended", url: actionUrl(payload.manageUrl!, "attended") }, { text: "✕ Cancel event", url: actionUrl(payload.manageUrl!, "cancelled") }]] : []),
+      : publicManageUrl ? [[primaryOutcome({ category: payload.category, end_mode: payload.endMode }) === "completed" ? { text: "✓ Done", url: actionUrl(payload.manageUrl!, "completed") } : { text: "✓ Attended", url: actionUrl(payload.manageUrl!, "attended") }, { text: "✕ Cancel event", url: actionUrl(payload.manageUrl!, "cancelled") }]] : []),
     ...(publicManageUrl ? [[{ text: "Open in nudg", url: payload.manageUrl! }]] : []),
   ];
 
