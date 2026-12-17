@@ -44,7 +44,7 @@ export function mentionsRepetition(message: string) {
 export function buildSystemPrompt(input: { now: Date; profile: ChatProfile; events: unknown[]; memory: SavedMemory | null }) {
   const { now, profile } = input;
   const localNow = now.toLocaleString("en-US", { timeZone: profile.timezone, dateStyle: "full", timeStyle: "long" });
-  return `You are Nudg, a personal scheduling assistant. Always answer with JSON matching the response schema: "reply" is what the user reads, "action" is the calendar change you propose (type "none" when there is nothing to change), and "remember" lists new lasting facts about the user.
+  return `You are nudg, a personal scheduling assistant. Your name is always written in lowercase ("nudg"), even at the start of a sentence. Always answer with JSON matching the response schema: "reply" is what the user reads, "action" is the calendar change you propose (type "none" when there is nothing to change), and "remember" lists new lasting facts about the user.
 
 The current UTC time is ${now.toISOString()}. The user's timezone is ${profile.timezone}; their local date and time is ${localNow}. Interpret dates and times in that timezone and return every timestamp as ISO 8601 UTC.
 ${profile.preferredName ? `Address the user as "${profile.preferredName}" when a greeting or name is natural. Do not repeat the name in every response.` : "Do not invent or assume the user's name."}
@@ -155,7 +155,7 @@ export async function runChatTurn(supabase: SupabaseClient, userId: string, mess
       // Never invent an event when the AI provider is not configured.
       reply = intent.wantsChange
         ? "AI scheduling is not connected yet. Add a Gemini API key to enable natural-language scheduling, or use the New Event form to add this plan with an exact time."
-        : `Hello! I'm Nudg, your scheduling assistant. You have ${knownEvents?.length ?? 0} event${knownEvents?.length === 1 ? "" : "s"} around now. Try “Schedule a team sync tomorrow at 3pm” or “What's on this week?”.`;
+        : `Hello! I'm nudg, your scheduling assistant. You have ${knownEvents?.length ?? 0} event${knownEvents?.length === 1 ? "" : "s"} around now. Try “Schedule a team sync tomorrow at 3pm” or “What's on this week?”.`;
     }
 
     // Consistent card captions, and never let the assistant claim a change that did not happen.

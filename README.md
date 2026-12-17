@@ -1,6 +1,6 @@
-# ⏰ Nudg — AI-Powered Schedule & Multi-Channel Reminder Assistant
+# ⏰ nudg — AI-Powered Schedule & Multi-Channel Reminder Assistant
 
-**Nudg** is a modern personal assistant web app built with Next.js, Tailwind CSS, Supabase, and Google Gemini AI. It lets you manage your schedule, create events in natural language when in a hurry, check your future agenda with continuous conversation memory, and receive smart reminders via **WhatsApp**, **Telegram**, **Discord**, or **Email (Gmail)**.
+**nudg** is a modern personal assistant web app built with Next.js, Tailwind CSS, Supabase, and Google Gemini AI. It lets you manage your schedule, create events in natural language when in a hurry, check your future agenda with continuous conversation memory, and receive smart reminders via **WhatsApp**, **Telegram**, **Discord**, or **Email (Gmail)**.
 
 ---
 
@@ -25,7 +25,7 @@
   - 📱 **WhatsApp (Meta Cloud API)**: Up to 1,000 free service conversations per month.
   - One-click **Test Notification** button on each channel to verify delivery.
 - **Recurring events**: "Gym every Mon, Wed and Fri at 7am" or the Repeat option in the editor. Occurrences are written about 90 days ahead and extended automatically; delete one occurrence or "this & following".
-- **Follow-ups until you respond**: after a reminder, Nudg checks in until the event is marked attended or cancelled (Telegram every 5 min, Discord every 15 min, email once; can be turned off).
+- **Follow-ups until you respond**: after a reminder, nudg checks in until the event is marked attended or cancelled (Telegram every 5 min, Discord every 15 min, email once; can be turned off).
 - **Two-way Telegram**: message the bot to schedule or ask about your day; drafts arrive with Confirm/Discard buttons, and reminders have Attended, Cancel and Snooze buttons.
 - **Daily digest**: an optional morning agenda on your active channels at the hour you choose.
 - **Attendance stats**: on-time rate and a 30-day follow-through breakdown on the dashboard.
@@ -99,7 +99,7 @@ SMTP_APP_PASSWORD=your-16-char-app-password
 TELEGRAM_BOT_TOKEN=your_telegram_bot_token
 
 # 5. Discord Reminders
-# Save a webhook URL per user from Settings; Nudg encrypts it server-side.
+# Save a webhook URL per user from Settings; nudg encrypts it server-side.
 
 # 6. WhatsApp Reminders (Meta Cloud API)
 # Get credentials at: https://developers.facebook.com/
@@ -114,7 +114,7 @@ WHATSAPP_TEMPLATE_LANGUAGE=en_US
 NEXT_PUBLIC_APP_URL=http://localhost:3000
 ```
 
-Telegram buttons and two-way chat use a bot webhook. In production, set `NEXT_PUBLIC_APP_URL` to the public HTTPS URL for this app; Nudg registers the webhook when you save Settings with Telegram on (and again when it sends a reminder). Telegram only accepts HTTPS, so in local development reminders fall back to link buttons and the bot cannot receive messages. Anyone who messages the bot before linking gets their chat ID back, ready to paste into Settings.
+Telegram buttons and two-way chat use a bot webhook. In production, set `NEXT_PUBLIC_APP_URL` to the public HTTPS URL for this app; nudg registers the webhook when you save Settings with Telegram on (and again when it sends a reminder). Telegram only accepts HTTPS, so in local development reminders fall back to link buttons and the bot cannot receive messages. Anyone who messages the bot before linking gets their chat ID back, ready to paste into Settings.
 
 ### 3. Run the Development Server
 ```bash

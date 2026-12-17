@@ -42,7 +42,7 @@ export async function applyConfirmation(supabase: SupabaseClient, userId: string
   const { data: source, error: sourceError } = await supabase.from("chat_messages")
     .select("id,metadata").eq("user_id", userId).contains("metadata", { confirmation_id: request.confirmationId }).maybeSingle();
   if (sourceError) throw sourceError;
-  if (!source) return fail(404, "This proposal is no longer available. Ask Nudg to prepare it again.");
+  if (!source) return fail(404, "This proposal is no longer available. Ask nudg to prepare it again.");
   const metadata = source.metadata as Record<string, unknown>;
 
   // A repeated "confirm" on an event that was already added is a success, not an error.

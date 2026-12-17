@@ -144,6 +144,9 @@ async function sendOne(
       title: event.title,
       description: event.description ?? undefined,
       startTime: event.start_time,
+      endTime: event.end_time,
+      endMode: event.end_mode,
+      allDay: event.all_day,
       timezone: profile?.timezone || "UTC",
       timeFormat: profile?.time_format === "24h" ? "24h" : "12h",
       priority: event.priority,
@@ -156,11 +159,11 @@ async function sendOne(
       telegramButtons: [
         [
           { text: "✓ Attended", callback_data: createTelegramButton({ kind: "attended", eventId: event.id }, buttonExpiry) },
-          { text: "Cancel event", callback_data: createTelegramButton({ kind: "cancelled", eventId: event.id }, buttonExpiry) },
+          { text: "✕ Cancel event", callback_data: createTelegramButton({ kind: "cancelled", eventId: event.id }, buttonExpiry) },
         ],
         [
-          { text: "Snooze 10 min", callback_data: createTelegramButton({ kind: "snooze", eventId: event.id, minutes: 10 }, buttonExpiry) },
-          { text: "Snooze 1 hour", callback_data: createTelegramButton({ kind: "snooze", eventId: event.id, minutes: 60 }, buttonExpiry) },
+          { text: "⏱ Snooze 10 min", callback_data: createTelegramButton({ kind: "snooze", eventId: event.id, minutes: 10 }, buttonExpiry) },
+          { text: "⏱ Snooze 1 hour", callback_data: createTelegramButton({ kind: "snooze", eventId: event.id, minutes: 60 }, buttonExpiry) },
         ],
       ],
       isFollowUp,

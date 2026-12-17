@@ -31,7 +31,7 @@ async function pollReminders() {
     }
   } catch (error) {
     const detail = error instanceof Error ? error.message : "connection failed";
-    process.stderr.write(`Local reminder poll could not reach Nudg: ${detail}\n`);
+    process.stderr.write(`Local reminder poll could not reach nudg: ${detail}\n`);
   } finally {
     polling = false;
   }

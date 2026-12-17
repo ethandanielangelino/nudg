@@ -16,7 +16,7 @@ export default function AuthLayout({ children }: { children: ReactNode }) {
 
         <div className="relative">
           <h2 className="max-w-md text-[40px] font-semibold leading-[1.05]">Plans in. Reminders out. Nothing slips.</h2>
-          <p className="mt-4 max-w-sm text-[15px] leading-6 opacity-70">Tell Nudg what&apos;s coming up. It puts it on your calendar and nudges you where you already are.</p>
+          <p className="mt-4 max-w-sm text-[15px] leading-6 opacity-70">Tell nudg what&apos;s coming up. It puts it on your calendar and nudges you where you already are.</p>
 
           {/* A reminder arriving: the product in one moment. */}
           <motion.div

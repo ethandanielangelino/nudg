@@ -145,7 +145,7 @@ export function describeGeminiError(error: unknown, model: string) {
     return "Gemini is temporarily overloaded across the available models. Please try again shortly. Your message is saved, and no calendar changes were made.";
   }
   if (status === 429) {
-    return "Gemini’s request limit or quota has been reached across Nudg’s available models. Please check your AI Studio limits or try again later. No event was created.";
+    return "Gemini’s request limit or quota has been reached across nudg’s available models. Please check your AI Studio limits or try again later. No event was created.";
   }
   try {
     const detail = (JSON.parse(message) as { error?: { message?: unknown } }).error?.message;

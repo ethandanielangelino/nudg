@@ -44,7 +44,7 @@ export function memoryPromptSection(memory: SavedMemory | null) {
 
 /** Save this turn. Returns true when the log is long enough to summarize. */
 export async function recordTurn(supabase: SupabaseClient, userId: string, saved: SavedMemory | null, turn: { user: string; assistant: string }, remember: string[]) {
-  const entry = `User: ${turn.user.slice(0, 400)}\nNudg: ${turn.assistant.slice(0, 400)}`;
+  const entry = `User: ${turn.user.slice(0, 400)}\nnudg: ${turn.assistant.slice(0, 400)}`;
   const recentLog = `${saved?.recent_log ?? ""}\n${entry}`.trim().slice(-8000);
   const { error } = await supabase.from("conversation_memory").upsert({
     // summary is left out so a summary being written concurrently is never overwritten.

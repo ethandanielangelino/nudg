@@ -3,7 +3,7 @@ import { createHmac } from "node:crypto";
 /**
  * Purpose-specific signing keys.
  *
- * Every signed value Nudg hands out (reminder links, Telegram buttons, the
+ * Every signed value nudg hands out (reminder links, Telegram buttons, the
  * Telegram webhook secret) uses its own key derived from ACTION_SIGNING_SECRET.
  * CRON_SECRET is only used to authenticate the reminder worker, so rotating it
  * no longer breaks links that were already sent.

@@ -13,7 +13,7 @@ const WEEKDAYS = ["sunday", "monday", "tuesday", "wednesday", "thursday", "frida
 
 /**
  * Regions that write numeric dates month-first (3/4 = March 4). Everywhere else
- * Nudg reads them day-first (3/4 = 3 April).
+ * nudg reads them day-first (3/4 = 3 April).
  */
 const MONTH_FIRST_ZONES = /^(America\/(New_York|Chicago|Denver|Los_Angeles|Phoenix|Anchorage|Juneau|Sitka|Nome|Yakutat|Metlakatla|Adak|Boise|Detroit|Menominee|Indiana\/.+|Kentucky\/.+|North_Dakota\/.+|Puerto_Rico)|Pacific\/(Honolulu|Guam|Saipan|Pago_Pago)|Asia\/Manila|US\/.+)$/;
 

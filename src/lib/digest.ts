@@ -34,14 +34,14 @@ export function buildDigest(events: DigestEvent[], options: { timezone: string; 
     .sort((a, b) => Date.parse(a.start_time) - Date.parse(b.start_time));
   const dateLabel = options.now.toLocaleDateString("en-US", { timeZone: options.timezone, weekday: "long", month: "long", day: "numeric" });
   if (!active.length) {
-    return { subject: `Your day · ${dateLabel}`, markdown: `${greeting}\n\nNothing is scheduled today. Enjoy the open time.`, linkUrl: options.appUrl, linkLabel: "Open Nudg" };
+    return { subject: `Your day · ${dateLabel}`, markdown: `${greeting}\n\nNothing is scheduled today. Enjoy the open time.`, linkUrl: options.appUrl, linkLabel: "Open nudg" };
   }
   const lines = active.map((event) => {
     const time = event.all_day ? "All day"
       : event.end_mode === "fixed" || !event.end_mode
         ? `${formatAccountClock(event.start_time, options.timezone, options.timeFormat)} – ${formatAccountClock(event.end_time, options.timezone, options.timeFormat)}`
         : formatAccountClock(event.start_time, options.timezone, options.timeFormat);
-    const flag = event.priority === "urgent" ? " ‼️" : event.priority === "high" ? " ❗" : "";
+    const flag = event.priority === "urgent" ? " · Urgent" : event.priority === "high" ? " · High priority" : "";
     return `- **${time}** ${event.title}${flag}${event.location ? ` · ${event.location}` : ""}`;
   });
   const count = `${active.length} event${active.length === 1 ? "" : "s"} today`;

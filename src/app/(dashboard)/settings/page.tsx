@@ -358,11 +358,11 @@ export default function SettingsPage() {
       </AnimatePresence>
 
       <form onSubmit={handleSaveSettings} className={cn("space-y-12", loading && "hidden")}>
-        <Section id="channels-heading" title="Reminder channels" description="Turn on the places you already check. Nudg sends each reminder to every channel that's on.">
+        <Section id="channels-heading" title="Reminder channels" description="Turn on the places you already check. nudg sends each reminder to every channel that's on.">
           <ChannelCard icon={Send} tone="bg-sky-500/10 text-sky-600 dark:text-sky-400" name="Telegram" blurb="Instant alerts with buttons to confirm, snooze or mark attended." active={activeChannels.telegram} onToggle={() => toggleChannelActive("telegram")} configured={Boolean(configuredChannels.telegram || config.telegramChatId)} testing={testingChannel === "telegram"} onTest={() => handleTestReminder("telegram")}>
             <label className="sr-only" htmlFor="telegram-id">Telegram chat ID</label>
             <input id="telegram-id" type="text" inputMode="numeric" value={config.telegramChatId} onChange={(e) => setConfig({ ...config, telegramChatId: e.target.value })} placeholder="Your Telegram chat ID, like 123456789" className="field" />
-            <p className="field-hint">Don&apos;t know your chat ID? Message the Nudg bot and it replies with it. Once linked, you can also message the bot to schedule events and ask about your day.</p>
+            <p className="field-hint">Don&apos;t know your chat ID? Message the nudg bot and it replies with it. Once linked, you can also message the bot to schedule events and ask about your day.</p>
           </ChannelCard>
 
           <ChannelCard icon={Mail} tone="bg-blue-500/10 text-blue-600 dark:text-blue-400" name="Email" blurb="A reminder in your inbox, sent through Gmail." active={activeChannels.email} onToggle={() => toggleChannelActive("email")} configured={Boolean(configuredChannels.email || config.email)} testing={testingChannel === "email"} onTest={() => handleTestReminder("email")}>
@@ -380,7 +380,7 @@ export default function SettingsPage() {
               <div className="mt-3 rounded-xl border border-border bg-card p-4">
                 <p>Discord reminders go to a server text channel through a webhook. They can&apos;t be sent as direct messages. For a private destination, make your own server with one channel. Anyone who can see that channel can read the reminders.</p>
                 <ol className="mt-3 list-decimal space-y-2.5 pl-5 marker:font-semibold marker:text-accent">
-                  <li><span className="font-medium text-foreground">Create a private server.</span> In Discord, choose <span className="font-medium">Add a Server (+)</span>, then <span className="font-medium">Create My Own</span>, then <span className="font-medium">For me and my friends</span>. Name it something like “My Nudg Reminders” and keep it invite-only. <a href="https://support.discord.com/hc/en-us/articles/204849977-How-do-I-create-a-server" target="_blank" rel="noreferrer" className="font-medium text-accent hover:underline">Discord&apos;s server guide</a>.</li>
+                  <li><span className="font-medium text-foreground">Create a private server.</span> In Discord, choose <span className="font-medium">Add a Server (+)</span>, then <span className="font-medium">Create My Own</span>, then <span className="font-medium">For me and my friends</span>. Name it something like “My nudg Reminders” and keep it invite-only. <a href="https://support.discord.com/hc/en-us/articles/204849977-How-do-I-create-a-server" target="_blank" rel="noreferrer" className="font-medium text-accent hover:underline">Discord&apos;s server guide</a>.</li>
                   <li><span className="font-medium text-foreground">Create a text channel</span> named <code className="rounded bg-secondary px-1 py-0.5 text-[12px]">nudg-reminders</code>. If other people are in the server, make the channel private.</li>
                   <li><span className="font-medium text-foreground">Create a webhook.</span> Open <span className="font-medium">Server Settings, Integrations, Webhooks, New Webhook</span>. Pick <code className="rounded bg-secondary px-1 py-0.5 text-[12px]">#nudg-reminders</code> and choose <span className="font-medium">Copy Webhook URL</span>. <a href="https://support.discord.com/hc/en-us/articles/228383668-Intro-to-Webhooks" target="_blank" rel="noreferrer" className="font-medium text-accent hover:underline">Discord&apos;s webhook guide</a>.</li>
                   <li><span className="font-medium text-foreground">Paste it above</span> and save your changes.</li>
@@ -397,7 +397,7 @@ export default function SettingsPage() {
           </ChannelCard>
         </Section>
 
-        <Section id="timing-heading" title="Timing" description="When reminders arrive, and whether Nudg checks in afterwards.">
+        <Section id="timing-heading" title="Timing" description="When reminders arrive, and whether nudg checks in afterwards.">
           <div className="surface divide-y divide-border">
             <div className="flex flex-col gap-3 p-5 sm:flex-row sm:items-center sm:justify-between">
               <div>
@@ -415,7 +415,7 @@ export default function SettingsPage() {
             <div className="flex items-start justify-between gap-4 p-5">
               <div>
                 <p className="text-[14px] font-semibold">Follow up until I respond</p>
-                <p className="mt-0.5 max-w-md text-[13px] leading-5 text-muted-foreground">After a reminder, Nudg checks in until you mark the event attended or cancelled: Telegram every 5 minutes, Discord every 15, email once.</p>
+                <p className="mt-0.5 max-w-md text-[13px] leading-5 text-muted-foreground">After a reminder, nudg checks in until you mark the event attended or cancelled: Telegram every 5 minutes, Discord every 15, email once.</p>
               </div>
               <Switch checked={followUpsEnabled} onChange={setFollowUpsEnabled} label="Follow up until I respond" />
             </div>
@@ -450,11 +450,11 @@ export default function SettingsPage() {
           </div>
         </Section>
 
-        <Section id="profile-heading" title="You" description="How Nudg addresses you and shows times.">
+        <Section id="profile-heading" title="You" description="How nudg addresses you and shows times.">
           <div className="surface divide-y divide-border">
             <div className="p-5">
               <label className="field-label" htmlFor="preferred-name">Name</label>
-              <input id="preferred-name" type="text" maxLength={60} value={preferredName} onChange={(event) => setPreferredName(event.target.value)} placeholder="What should Nudg call you?" className="field mt-1.5 sm:max-w-sm" />
+              <input id="preferred-name" type="text" maxLength={60} value={preferredName} onChange={(event) => setPreferredName(event.target.value)} placeholder="What should nudg call you?" className="field mt-1.5 sm:max-w-sm" />
               <p className="field-hint">Used in greetings and conversations. Leave blank to use your account name.</p>
             </div>
             <div className="flex flex-col gap-3 p-5 sm:flex-row sm:items-center sm:justify-between">
@@ -553,7 +553,7 @@ function MemoryPanel() {
   useEffect(() => { queueMicrotask(() => { void load(); }); }, [load]);
 
   async function forget(fact?: string) {
-    if (!fact && !window.confirm("Forget everything Nudg remembers about you? Your calendar and chat history stay.")) return;
+    if (!fact && !window.confirm("Forget everything nudg remembers about you? Your calendar and chat history stay.")) return;
     setBusy(true);
     try {
       const response = await fetch(`/api/memory${fact ? `?fact=${encodeURIComponent(fact)}` : ""}`, { method: "DELETE" });
@@ -570,7 +570,7 @@ function MemoryPanel() {
     <Section id="memory-heading" title="Memory" description="Lasting facts the assistant picked up from your chats. It uses them to schedule more accurately.">
       <div className="surface p-5">
         <div className="flex items-start justify-between gap-4">
-          <p className="flex items-center gap-2 text-[14px] font-semibold"><Brain className="h-5 w-5 text-accent" />What Nudg remembers</p>
+          <p className="flex items-center gap-2 text-[14px] font-semibold"><Brain className="h-5 w-5 text-accent" />What nudg remembers</p>
           {(facts?.length || summary) ? <button type="button" disabled={busy} onClick={() => void forget()} className="btn btn-danger btn-sm shrink-0">Forget everything</button> : null}
         </div>
         {error && <p role="alert" className="mt-3 text-[13px] text-destructive">{error}</p>}

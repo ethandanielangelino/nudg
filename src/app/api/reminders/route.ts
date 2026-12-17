@@ -61,8 +61,9 @@ export async function POST(request: Request) {
     let result;
     const payload: NotificationPayload = {
       to,
-      title: "Test notification from Nudg",
-      description: "Your reminder channel is connected.",
+      title: "Test message",
+      isTest: true,
+      channelLabel: ({ email: "email", telegram: "Telegram", discord: "Discord", whatsapp: "WhatsApp" } as Record<string, string>)[channelType],
       startTime: new Date().toISOString(),
       timezone: profile?.timezone || undefined,
       timeFormat: profile?.time_format === "24h" ? "24h" : "12h",

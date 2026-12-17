@@ -1,4 +1,4 @@
-// Database types for Nudg
+// Database types for nudg
 
 export interface Profile {
   id: string;

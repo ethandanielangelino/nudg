@@ -120,7 +120,7 @@ export default function SignupPage() {
                 Create your account
               </h1>
               <p className="mt-1.5 text-[15px] text-muted-foreground">
-                Start organizing your life with Nudg
+                Start organizing your life with nudg
               </p>
             </motion.div>
 

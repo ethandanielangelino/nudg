@@ -496,7 +496,7 @@ export default function DashboardPage() {
                   </div>
                 ))}
               </dl>
-              {stats.month.noResponse > 0 && <p className="border-t border-border pt-3 text-[12.5px] leading-5 text-muted-foreground">Tap “Attended” in a reminder, or turn on follow-ups in Settings, so Nudg can track every event.</p>}
+              {stats.month.noResponse > 0 && <p className="border-t border-border pt-3 text-[12.5px] leading-5 text-muted-foreground">Tap “Attended” in a reminder, or turn on follow-ups in Settings, so nudg can track every event.</p>}
             </section>
           )}
 

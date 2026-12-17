@@ -280,7 +280,7 @@ export async function PUT(request: Request) {
       .select("id, start_time, reminder_lead_minutes, reminder_enabled").eq("user_id", user.id)
       .gt("start_time", new Date().toISOString()).order("start_time", { ascending: true }).limit(500);
     if (eventsError) {
-      reminderWarning = "Preferences saved, but Nudg could not update reminders for existing events.";
+      reminderWarning = "Preferences saved, but nudg could not update reminders for existing events.";
     } else {
       try {
         for (const event of upcomingEvents ?? []) {
@@ -302,7 +302,7 @@ export async function PUT(request: Request) {
         }
       } catch (error) {
         console.error("Could not update reminders for existing events:", error);
-        reminderWarning = "Preferences saved, but Nudg could not update reminders for existing events.";
+        reminderWarning = "Preferences saved, but nudg could not update reminders for existing events.";
       }
     }
 

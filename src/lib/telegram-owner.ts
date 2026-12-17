@@ -4,7 +4,7 @@ import { decryptChannelConfig, destinationLookupHash } from "@/lib/channel-secre
 export interface TelegramOwner { userId: string; channelId: string }
 
 /**
- * Find the Nudg account whose active Telegram channel is this chat. Uses the
+ * Find the nudg account whose active Telegram channel is this chat. Uses the
  * keyed destination hash; rows saved before the hash existed are matched by
  * decrypting them once and then backfilled.
  */

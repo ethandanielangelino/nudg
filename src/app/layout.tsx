@@ -8,12 +8,12 @@ const body = Figtree({ subsets: ["latin"], variable: "--font-body", display: "sw
 const code = Geist_Mono({ subsets: ["latin"], variable: "--font-code", display: "swap" });
 
 export const metadata: Metadata = {
-  title: "Nudg — Your AI-Powered Schedule Assistant",
+  title: "nudg — Your AI-Powered Schedule Assistant",
   description:
-    "Never miss a thing. Nudg is your personal AI assistant that manages your schedule, sends reminders via WhatsApp, Telegram, Discord, and Email, and keeps you on track.",
+    "Never miss a thing. nudg is your personal AI assistant that manages your schedule, sends reminders via WhatsApp, Telegram, Discord, and Email, and keeps you on track.",
   keywords: ["schedule", "reminders", "AI assistant", "calendar", "productivity"],
   openGraph: {
-    title: "Nudg — Your AI-Powered Schedule Assistant",
+    title: "nudg — Your AI-Powered Schedule Assistant",
     description: "Never miss a thing. AI-powered scheduling with smart reminders.",
     type: "website",
   },

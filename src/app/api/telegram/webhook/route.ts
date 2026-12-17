@@ -110,14 +110,14 @@ async function handleMessage(supabase: SupabaseClient, message: { chat: { id: nu
   if (!owner) {
     await telegramApi("sendMessage", {
       chat_id: chatId, parse_mode: "HTML",
-      text: `👋 This chat isn't linked to a Nudg account yet.\n\nYour chat ID is <code>${chatId}</code>. Paste it into <b>Settings → Telegram</b> in Nudg, turn the channel on and save. Then you can message me here to schedule things.`,
+      text: `👋 This chat isn't linked to a nudg account yet.\n\nYour chat ID is <code>${chatId}</code>. Paste it into <b>Settings → Telegram</b> in nudg, turn the channel on and save. Then you can message me here to schedule things.`,
     });
     return;
   }
   if (/^\/(start|help)\b/.test(text)) {
     await telegramApi("sendMessage", {
       chat_id: chatId, parse_mode: "HTML",
-      text: "You're connected to Nudg. Message me like you would in the app:\n\n• <i>Dentist Friday at 3pm</i>\n• <i>Gym every Mon, Wed and Fri at 7am</i>\n• <i>What's on tomorrow?</i>\n• <i>Move my 1:1 to Thursday</i>\n\nI'll show a draft first; nothing changes until you tap confirm.",
+      text: "You're connected to nudg. Message me like you would in the app:\n\n• <i>Dentist Friday at 3pm</i>\n• <i>Gym every Mon, Wed and Fri at 7am</i>\n• <i>What's on tomorrow?</i>\n• <i>Move my 1:1 to Thursday</i>\n\nI'll show a draft first; nothing changes until you tap confirm.",
     });
     return;
   }
@@ -131,7 +131,7 @@ async function handleCallback(supabase: SupabaseClient, callback: { id: string; 
   const action = typeof callback.data === "string" ? verifyTelegramButton(callback.data) : null;
   if (!action || !chatId || !messageId) return answer("This button is invalid or expired.", true);
   const owner = await findTelegramOwner(supabase, chatId);
-  if (!owner) return answer("This button is not linked to your Nudg account.", true);
+  if (!owner) return answer("This button is not linked to your nudg account.", true);
   const clearButtons = () => telegramApi("editMessageReplyMarkup", { chat_id: chatId, message_id: messageId, reply_markup: { inline_keyboard: [] } }).catch(() => undefined);
 
   switch (action.kind) {
@@ -144,7 +144,7 @@ async function handleCallback(supabase: SupabaseClient, callback: { id: string; 
       await answer(`Marked ${label.toLowerCase()}.`);
       await telegramApi("editMessageText", {
         chat_id: chatId, message_id: messageId, parse_mode: "HTML", reply_markup: { inline_keyboard: [] },
-        text: `<b>NUDG</b>  ·  <b>EVENT UPDATE</b>\n\n${escapeTelegramHtml(outcome.event.title)}\n<b>Status</b>  ${label}`,
+        text: `${outcome.status === "cancelled" ? "✕" : "✅"} <b>${label}</b>\n\n<b>${escapeTelegramHtml(outcome.event.title)}</b>\n<i>Updated in nudg. You won't get more reminders for this event.</i>`,
       });
       return;
     }

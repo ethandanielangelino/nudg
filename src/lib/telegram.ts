@@ -40,7 +40,7 @@ export function publicAppOrigin(requestUrl?: string) {
 const configuredWebhooks = new Set<string>();
 
 /**
- * Register the bot webhook so buttons and incoming messages reach Nudg.
+ * Register the bot webhook so buttons and incoming messages reach nudg.
  * Telegram only accepts HTTPS URLs, so local development skips this.
  * Returns true when the webhook is ready.
  */

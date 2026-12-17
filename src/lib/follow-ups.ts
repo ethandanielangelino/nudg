@@ -1,5 +1,5 @@
 /**
- * After the first reminder, Nudg follows up until the user marks the event
+ * After the first reminder, nudg follows up until the user marks the event
  * attended or cancelled, at a pace that suits each channel:
  *
  *  - Telegram has one-tap buttons, so it nudges every 5 minutes (up to 12 times).
@@ -50,6 +50,6 @@ export function followUpNote(channelType: string) {
   const policy = FOLLOW_UP_POLICIES[channelType];
   if (!policy) return undefined;
   return policy.maxFollowUps === 1
-    ? "Nudg will check in once more if you don't respond."
-    : `Nudg will check in every ${policy.intervalMinutes} minutes until you respond.`;
+    ? "nudg will check in once more if you don't respond."
+    : `nudg will check in every ${policy.intervalMinutes} minutes until you respond.`;
 }

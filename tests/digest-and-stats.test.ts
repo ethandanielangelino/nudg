@@ -26,7 +26,7 @@ describe("buildDigest", () => {
     ], { timezone: "Asia/Singapore", timeFormat: "24h", name: "Ethan", now });
     expect(digest.markdown).toContain("Good morning, Ethan. You have 2 events today");
     expect(digest.markdown.indexOf("Standup")).toBeLessThan(digest.markdown.indexOf("Lunch"));
-    expect(digest.markdown).toContain("**09:00 – 09:15** Standup ‼️");
+    expect(digest.markdown).toContain("**09:00 – 09:15** Standup · Urgent");
     expect(digest.markdown).not.toContain("Dropped");
   });
 

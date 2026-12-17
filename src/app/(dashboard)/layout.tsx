@@ -154,7 +154,7 @@ export default function DashboardLayout({ children }: { children: ReactNode }) {
       {/* ── Desktop sidebar ── */}
       <aside className="hidden w-[244px] shrink-0 flex-col border-r border-border bg-card/60 md:flex">
         <div className="flex h-16 items-center justify-between pl-6 pr-3">
-          <Link href="/dashboard" aria-label="Nudg overview">
+          <Link href="/dashboard" aria-label="nudg overview">
             <Wordmark className="text-[22px]" />
           </Link>
           <ThemeButton />
@@ -233,7 +233,7 @@ export default function DashboardLayout({ children }: { children: ReactNode }) {
           <button onClick={() => setMobileOpen(true)} className="btn btn-ghost btn-icon" aria-label="Open menu">
             <Menu className="h-5 w-5" />
           </button>
-          <Link href="/dashboard" aria-label="Nudg overview"><Wordmark className="text-lg" /></Link>
+          <Link href="/dashboard" aria-label="nudg overview"><Wordmark className="text-lg" /></Link>
           <ThemeButton />
         </header>
 
