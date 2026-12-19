@@ -53,11 +53,12 @@
 ### 1. Database Setup (Supabase)
 1. Go to [supabase.com](https://supabase.com) and create a free project.
 2. In the Supabase dashboard, open the **SQL Editor**.
-3. Run these two files, in order:
+3. Run these files, in order:
    1. `supabase/migrations/20261215000000_baseline.sql`: the full schema.
    2. `supabase/migrations/20261215000100_recurrence_followups_digest.sql`: recurring events, follow-ups, daily digest, two-way Telegram and assistant memory.
+   3. `supabase/migrations/20261218000000_reminder_skipped_status.sql`: marks reminders nudg deliberately did not send as "skipped" instead of "failed".
 
-   Both are safe to run more than once, and safe on a database that already ran the older hand-run files (now kept for reference in `supabase/legacy/`). With the Supabase CLI you can instead run `supabase db push`.
+   All are safe to run more than once, and safe on a database that already ran the older hand-run files (now kept for reference in `supabase/legacy/`). With the Supabase CLI you can instead run `supabase db push`.
 4. Go to **Project Settings -> API** to copy:
    - `Project URL`
    - `publishable key` (never use a `secret` key in browser config)

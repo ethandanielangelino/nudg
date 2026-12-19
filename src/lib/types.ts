@@ -33,7 +33,7 @@ export interface CalendarEvent {
   status?: "scheduled" | "attended" | "attended_late" | "completed" | "cancelled";
   reminder_deliveries?: Array<{
     channel_type: string;
-    status: "pending" | "processing" | "sent" | "failed";
+    status: "pending" | "processing" | "sent" | "failed" | "skipped";
     remind_at: string;
     sent_at: string | null;
     repeat_until_action?: boolean;
@@ -57,7 +57,7 @@ export interface Reminder {
   user_id: string;
   channel_id: string;
   remind_at: string;
-  status: "pending" | "sent" | "failed";
+  status: "pending" | "processing" | "sent" | "failed" | "skipped";
   created_at: string;
 }
 

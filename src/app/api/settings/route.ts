@@ -3,7 +3,7 @@ import { createClient } from "@/lib/supabase/server";
 import { channelDestination, decryptChannelConfig, destinationLookupHash, encryptChannelConfig } from "@/lib/channel-secrets";
 import { ensureTelegramWebhook, publicAppOrigin } from "@/lib/telegram";
 import type { ReminderChannel } from "@/lib/types";
-import { scheduleEventReminders } from "@/lib/reminders";
+import { scheduleEventReminders, skipReminders } from "@/lib/reminders";
 
 const CHANNEL_TYPES = ["email", "telegram", "discord", "whatsapp"] as const;
 type ChannelType = (typeof CHANNEL_TYPES)[number];
@@ -269,16 +269,16 @@ export async function PUT(request: Request) {
     const activeIds = (savedChannels ?? []).filter(isReady).map((channel) => channel.id);
     const inactiveIds = (savedChannels ?? []).filter((channel) => !isReady(channel)).map((channel) => channel.id);
     if (inactiveIds.length) {
-      const { error } = await supabase.from("reminders").update({
-        status: "failed", locked_at: null, last_error: "Reminder channel is disabled or has no destination.",
-      }).eq("user_id", user.id).eq("status", "pending").in("channel_id", inactiveIds);
+      const { error } = await skipReminders((status) => supabase.from("reminders").update({
+        status, locked_at: null, last_error: "Reminder channel is disabled or has no destination.",
+      }).eq("user_id", user.id).eq("status", "pending").in("channel_id", inactiveIds));
       if (error) throw error;
     }
 
     let reminderWarning: string | null = null;
     const { data: upcomingEvents, error: eventsError } = await supabase.from("events")
       .select("id, start_time, reminder_lead_minutes, reminder_enabled").eq("user_id", user.id)
-      .gt("start_time", new Date().toISOString()).order("start_time", { ascending: true }).limit(500);
+      .eq("status", "scheduled").gt("start_time", new Date().toISOString()).order("start_time", { ascending: true }).limit(500);
     if (eventsError) {
       reminderWarning = "Preferences saved, but nudg could not update reminders for existing events.";
     } else {
@@ -295,7 +295,7 @@ export async function PUT(request: Request) {
             const { error } = await supabase.from("reminders").update({
               status: "pending", remind_at: remindAt, attempts: 0, last_error: null, locked_at: null,
             }).eq("user_id", user.id).eq("event_id", event.id)
-              .in("channel_id", activeIds).in("status", ["pending", "failed"]);
+              .in("channel_id", activeIds).in("status", ["pending", "failed", "skipped"]);
             if (error) throw error;
           }
           await scheduleEventReminders(supabase, user.id, event, true);

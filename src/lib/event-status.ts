@@ -1,5 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { scheduleEventReminders } from "@/lib/reminders";
+import { scheduleEventReminders, skipReminders } from "@/lib/reminders";
 
 export type RequestedStatus = "attended" | "completed" | "cancelled";
 export type EventStatus = RequestedStatus | "attended_late" | "scheduled";
@@ -49,9 +49,9 @@ export async function applyEventStatus(supabase: SupabaseClient, userId: string,
     repeat_until_action: false, locked_at: null,
   }).eq("event_id", eventId).eq("user_id", userId);
   if (reminderError) console.error("Could not stop follow-ups for updated event:", reminderError.message);
-  const { error: queueError } = await supabase.from("reminders").update({
-    status: "failed", last_error: `Event ${status.replaceAll("_", " ")}.`,
-  }).eq("event_id", eventId).eq("user_id", userId).in("status", ["pending", "processing"]);
+  const { error: queueError } = await skipReminders((reminderStatus) => supabase.from("reminders").update({
+    status: reminderStatus, last_error: `Event ${status.replaceAll("_", " ")}.`,
+  }).eq("event_id", eventId).eq("user_id", userId).in("status", ["pending", "processing"]));
   if (queueError) console.error("Could not cancel queued reminders for updated event:", queueError.message);
   return { kind: "updated", status, event: updated };
 }

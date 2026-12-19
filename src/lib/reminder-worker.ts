@@ -4,6 +4,7 @@ import { dateKeyInTimezone, localDateRangeFromKey } from "@/lib/dates";
 import { buildDigest, digestDue, type DigestProfile } from "@/lib/digest";
 import { createEventActionToken, createTelegramButton, eventButtonExpiry } from "@/lib/event-actions";
 import { primaryOutcome } from "@/lib/event-kind";
+import { skipReminders } from "@/lib/reminders";
 import { followUpNote, nextFollowUpAt } from "@/lib/follow-ups";
 import {
   sendDiscordReminder, sendEmailReminder, sendPlainMessage, sendTelegramReminder, sendWhatsAppReminder,
@@ -119,11 +120,17 @@ async function sendOne(
     if (eventError) throw eventError;
     if (channelError) throw channelError;
     if (!event || event.status !== "scheduled" || !channel || !channel.is_active || event.reminder_enabled === false) {
-      await supabase.from("reminders").update({
-        status: isFollowUp ? "sent" : "failed", repeat_until_action: false, locked_at: null,
-        ...(isFollowUp ? {} : { last_error: "Event or active channel no longer exists." }),
-      }).eq("id", reminder.id);
-      return isFollowUp ? "skipped" : "failed";
+      const reason = !event ? "Event no longer exists."
+        : event.status !== "scheduled" ? `Event ${String(event.status).replaceAll("_", " ")}.`
+        : event.reminder_enabled === false ? "No reminder requested for this event."
+        : "Reminder channel is disabled or has no destination.";
+      const { error: stopError } = isFollowUp
+        ? await supabase.from("reminders").update({ status: "sent", repeat_until_action: false, locked_at: null }).eq("id", reminder.id)
+        : await skipReminders((status) => supabase.from("reminders").update({
+          status, repeat_until_action: false, locked_at: null, last_error: reason,
+        }).eq("id", reminder.id));
+      if (stopError) console.error("Could not mark reminder as not needed:", stopError.message);
+      return "skipped";
     }
 
     const to = channelDestination(channel.channel_type, decryptChannelConfig(channel.channel_config));

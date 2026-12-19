@@ -2,6 +2,21 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { CalendarEvent } from "@/lib/types";
 import { channelDestination, decryptChannelConfig } from "@/lib/channel-secrets";
 
+type StopResult = PromiseLike<{ error: { code?: string; message: string } | null }>;
+
+/**
+ * Mark reminders as deliberately not sent ("skipped"): the event was marked
+ * done or cancelled, reminders were turned off, or no channel is ready. Only a
+ * real delivery error is "failed". If the database predates the "skipped"
+ * status (its check constraint rejects it, code 23514) this falls back to
+ * "failed" so nothing breaks before the migration runs.
+ */
+export async function skipReminders(update: (status: "skipped" | "failed") => StopResult) {
+  const { error } = await update("skipped");
+  if (error?.code === "23514") return update("failed");
+  return { error };
+}
+
 export async function scheduleEventReminders(
   supabase: SupabaseClient,
   userId: string,
@@ -17,9 +32,9 @@ export async function scheduleEventReminders(
 
   if (event.reminder_enabled === false) {
     if (refreshExisting) {
-      const { error } = await supabase.from("reminders").update({
-        status: "failed", locked_at: null, repeat_until_action: false, last_error: "No reminder requested for this event.",
-      }).eq("user_id", userId).eq("event_id", event.id).in("status", ["pending", "failed", "sent"]);
+      const { error } = await skipReminders((status) => supabase.from("reminders").update({
+        status, locked_at: null, repeat_until_action: false, last_error: "No reminder requested for this event.",
+      }).eq("user_id", userId).eq("event_id", event.id).in("status", ["pending", "failed", "skipped", "sent"]));
       if (error) throw error;
     }
     return 0;
@@ -34,9 +49,9 @@ export async function scheduleEventReminders(
       const message = !Number.isFinite(startAt) || startAt <= now
         ? "Event time has passed; reminder cancelled."
         : "No active reminder channel is configured.";
-      const { error: cancelError } = await supabase.from("reminders").update({
-        status: "failed", locked_at: null, last_error: message,
-      }).eq("user_id", userId).eq("event_id", event.id).in("status", ["pending", "failed"]);
+      const { error: cancelError } = await skipReminders((status) => supabase.from("reminders").update({
+        status, locked_at: null, last_error: message,
+      }).eq("user_id", userId).eq("event_id", event.id).in("status", ["pending", "failed", "skipped"]));
       if (cancelError) throw cancelError;
     }
     return 0;
@@ -56,7 +71,7 @@ export async function scheduleEventReminders(
         last_error: null,
         locked_at: null,
       }).eq("user_id", userId).eq("event_id", event.id)
-        .in("channel_id", readyChannelIds).in("status", ["pending", "failed"]);
+        .in("channel_id", readyChannelIds).in("status", ["pending", "failed", "skipped"]);
       if (refreshError) throw refreshError;
     }
   }

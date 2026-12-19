@@ -122,7 +122,7 @@ alter table public.reminders
 
 alter table public.reminders drop constraint if exists reminders_status_check;
 alter table public.reminders add constraint reminders_status_check
-  check (status in ('pending', 'processing', 'sent', 'failed'));
+  check (status in ('pending', 'processing', 'sent', 'failed', 'skipped'));
 
 -- One channel row per user and type, and one reminder per event and channel.
 -- Duplicates from older versions are collapsed first, keeping the oldest row.

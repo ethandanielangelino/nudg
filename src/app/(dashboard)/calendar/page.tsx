@@ -38,15 +38,24 @@ function recurrenceFromDraft(draft: EventDraft): RecurrenceRule | null {
 const priorityStyle: Record<string, string> = { low: "text-slate-600 bg-slate-500/12 dark:text-slate-300", normal: "text-sky-700 bg-sky-500/12 dark:text-sky-300", high: "text-amber-700 bg-amber-500/12 dark:text-amber-300", urgent: "text-rose-700 bg-rose-500/12 dark:text-rose-300" };
 const PRIORITIES = ["low", "normal", "high", "urgent"] as const;
 const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+/** Why a reminder was deliberately not sent, e.g. "marked attended". */
+function notSentReason(event: Pick<CalendarEvent, "status" | "reminder_enabled">) {
+  if (event.status && event.status !== "scheduled") return `marked ${eventStatusLabel(event.status).toLowerCase()}`;
+  if (event.reminder_enabled === false) return "reminders off";
+  return "not needed";
+}
+
 function deliverySummary(event: CalendarEvent) {
   const records = event.reminder_deliveries ?? [];
   if (!records.length) return "No reminder queued";
   const failed = records.filter((record) => record.status === "failed");
   const pending = records.filter((record) => record.status === "pending" || record.status === "processing");
+  const sent = records.filter((record) => record.status === "sent");
   if (failed.length) return `Delivery failed: ${failed.map((record) => record.channel_type).join(", ")}`;
   if (pending.length) return `Reminder ${pending.some((record) => record.status === "processing") ? "sending" : "scheduled"}`;
-  if (records.some((record) => record.repeat_until_action)) return "Sent · following up until you respond";
-  return `Sent to ${records.map((record) => record.channel_type).join(", ")}`;
+  if (!sent.length) return `Reminder not sent · ${notSentReason(event)}`;
+  if (sent.some((record) => record.repeat_until_action)) return "Sent · following up until you respond";
+  return `Sent to ${sent.map((record) => record.channel_type).join(", ")}`;
 }
 
 function eventStatusLabel(status?: CalendarEvent["status"]) {
@@ -70,13 +79,14 @@ function eventTimeLabel(event: CalendarEvent, timeFormat: TimeFormat, zone: stri
   return `${start} – ${formatClock(toZoned(event.end_time, zone), timeFormat)}`;
 }
 
-function deliveryLabel(delivery: NonNullable<CalendarEvent["reminder_deliveries"]>[number], timeFormat: TimeFormat, zone: string) {
+function deliveryLabel(delivery: NonNullable<CalendarEvent["reminder_deliveries"]>[number], event: CalendarEvent, timeFormat: TimeFormat, zone: string) {
   if (delivery.status === "sent") {
     const sentAt = delivery.sent_at ? ` · ${formatDateTime(toZoned(delivery.sent_at, zone), timeFormat, { month: "short", day: "numeric" })}` : "";
     return `Sent${sentAt}${delivery.repeat_until_action ? " · following up" : ""}`;
   }
   if (delivery.status === "pending") return `Scheduled · ${formatDateTime(toZoned(delivery.remind_at, zone), timeFormat, { month: "short", day: "numeric" })}`;
   if (delivery.status === "processing") return "Sending";
+  if (delivery.status === "skipped") return `Not sent · ${notSentReason(event)}`;
   return "Delivery failed";
 }
 
@@ -411,7 +421,7 @@ function CalendarView() {
         <div className="mt-4 rounded-2xl bg-secondary/50 p-4">
           <p className="text-[13px] font-semibold">Reminder delivery</p>
           {detail.reminder_deliveries?.length
-            ? <ul className="mt-2 space-y-1.5">{detail.reminder_deliveries.map((delivery, index) => <li key={`${delivery.channel_type}-${index}`} className="flex justify-between gap-3 text-[13px]"><span className="capitalize">{delivery.channel_type}</span><span className={cn("flex items-center gap-1.5", delivery.status === "sent" ? "text-emerald-700 dark:text-emerald-400" : delivery.status === "failed" ? "text-destructive" : "text-muted-foreground")}><span className={cn("h-1.5 w-1.5 rounded-full", delivery.status === "sent" ? "bg-emerald-500" : delivery.status === "failed" ? "bg-destructive" : "bg-muted-foreground/50")} />{deliveryLabel(delivery, timeFormat, timezone)}</span></li>)}</ul>
+            ? <ul className="mt-2 space-y-1.5">{detail.reminder_deliveries.map((delivery, index) => <li key={`${delivery.channel_type}-${index}`} className="flex justify-between gap-3 text-[13px]"><span className="capitalize">{delivery.channel_type}</span><span className={cn("flex items-center gap-1.5", delivery.status === "sent" ? "text-emerald-700 dark:text-emerald-400" : delivery.status === "failed" ? "text-destructive" : "text-muted-foreground")}><span className={cn("h-1.5 w-1.5 rounded-full", delivery.status === "sent" ? "bg-emerald-500" : delivery.status === "failed" ? "bg-destructive" : "bg-muted-foreground/50")} />{deliveryLabel(delivery, detail, timeFormat, timezone)}</span></li>)}</ul>
             : <p className="mt-1.5 text-[13px] text-muted-foreground">{detail.reminder_enabled === false ? "Reminders are turned off for this event." : "No reminder is queued for a channel."}</p>}
           <p className="mt-3 text-[12px] text-muted-foreground">“Sent” means the channel accepted the reminder. It can&apos;t confirm the message was opened.</p>
         </div>
