@@ -5,12 +5,12 @@
 import type { TimeFormat } from "@/lib/time-format";
 import { primaryOutcome } from "@/lib/event-kind";
 
-export const BRAND = "nudg.";
-const ACCENT = "#e65332";
-const INK = "#171714";
-const MUTED = "#6b6a64";
-const LINE = "#e7e5de";
-const PAPER = "#f4f3ef";
+export const BRAND = "nudg";
+const ACCENT = "#c4320e";
+const INK = "#0b101d";
+const MUTED = "#3b4556";
+const LINE = "#e4e0d7";
+const PAPER = "#faf8f4";
 
 export interface ReminderInput {
   title: string;
@@ -211,7 +211,7 @@ export function whatsappReminder(content: ReminderContent) {
 
 // ── Discord (webhook embed) ───────────────────────────────────────────────
 
-export const DISCORD_COLOR = 0xe65332;
+export const DISCORD_COLOR = 0xff4d26;
 
 export function discordReminder(content: ReminderContent, startTime?: string) {
   const unix = startTime ? Math.floor(Date.parse(startTime) / 1000) : NaN;
@@ -258,7 +258,7 @@ export function emailShell(options: { preheader: string; body: string; footer: s
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:${PAPER};">
   <tr><td align="center" style="padding:32px 16px;">
     <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px;">
-      <tr><td style="padding:0 4px 16px;font-family:${FONT};font-size:22px;font-weight:700;letter-spacing:-0.5px;color:${INK};">nudg<span style="color:${ACCENT};">.</span></td></tr>
+      <tr><td style="padding:0 4px 16px;font-family:${FONT};font-size:22px;font-weight:700;letter-spacing:-0.5px;color:${INK};">nudg</td></tr>
       <tr><td style="background:#ffffff;border:1px solid ${LINE};border-radius:16px;padding:28px;font-family:${FONT};color:${INK};">${options.body}</td></tr>
       <tr><td style="padding:16px 4px 0;font-family:${FONT};font-size:12px;line-height:18px;color:${MUTED};">${options.footer}</td></tr>
     </table>
@@ -288,7 +288,7 @@ export function emailReminder(content: ReminderContent) {
     `<p style="margin:0 0 6px;font-size:13px;font-weight:600;color:${ACCENT};">${escapeHtml(content.headline)}</p>`,
     `<h1 style="margin:0 0 ${rows || content.description ? "18px" : "4px"};font-size:22px;line-height:28px;font-weight:700;letter-spacing:-0.3px;color:${INK};">${escapeHtml(content.title)}</h1>`,
     rows && `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;margin-bottom:${content.description ? "18px" : "4px"};">${rows}</table>`,
-    content.description && `<p style="margin:0;padding:14px 16px;background:${PAPER};border-radius:10px;font-size:14px;line-height:21px;color:#3d3c37;white-space:pre-wrap;">${escapeHtml(content.description)}</p>`,
+    content.description && `<p style="margin:0;padding:14px 16px;background:${PAPER};border-radius:10px;font-size:14px;line-height:21px;color:#3b4556;white-space:pre-wrap;">${escapeHtml(content.description)}</p>`,
     content.actions.length ? `<div style="margin-top:24px;">${content.actions.map((action) => button(action.label, action.url, Boolean(action.primary))).join("")}</div>` : "",
     content.note && `<p style="margin:12px 0 0;font-size:13px;line-height:19px;color:${MUTED};">${escapeHtml(content.note)}</p>`,
   ].filter(Boolean).join("\n");
@@ -325,9 +325,9 @@ function markdownToEmailHtml(markdown: string) {
   return markdown.split(/\n{2,}/).map((block) => {
     const lines = block.split("\n");
     if (lines.every((line) => line.startsWith("- "))) {
-      return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;margin:4px 0 0;">${lines.map((line) => `<tr><td style="padding:10px 0;border-top:1px solid ${LINE};font-size:14px;line-height:20px;color:#3d3c37;">${inline(line.slice(2))}</td></tr>`).join("")}</table>`;
+      return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;margin:4px 0 0;">${lines.map((line) => `<tr><td style="padding:10px 0;border-top:1px solid ${LINE};font-size:14px;line-height:20px;color:#3b4556;">${inline(line.slice(2))}</td></tr>`).join("")}</table>`;
     }
-    return `<p style="margin:0 0 12px;font-size:15px;line-height:22px;color:#3d3c37;">${inline(lines.join(" "))}</p>`;
+    return `<p style="margin:0 0 12px;font-size:15px;line-height:22px;color:#3b4556;">${inline(lines.join(" "))}</p>`;
   }).join("\n");
 }
 

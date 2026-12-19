@@ -189,7 +189,7 @@ export default function DashboardLayout({ children }: { children: ReactNode }) {
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
               onClick={() => setMobileOpen(false)}
-              className="fixed inset-0 z-40 bg-[rgb(17_18_16/0.5)] backdrop-blur-[3px] md:hidden"
+              className="fixed inset-0 z-40 bg-[rgb(11_16_29/0.5)] backdrop-blur-[3px] md:hidden"
             />
             <motion.aside
               initial={{ x: "-100%" }}

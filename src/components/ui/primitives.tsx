@@ -5,6 +5,8 @@ import { AnimatePresence, motion } from "framer-motion";
 import { Loader2, X } from "lucide-react";
 import { cn } from "@/lib/utils";
 
+export { BrandMark, Wordmark } from "@/components/ui/logo";
+
 export const EASE_OUT = [0.22, 1, 0.36, 1] as const;
 
 const noSubscribe = () => () => {};
@@ -14,26 +16,6 @@ const noSubscribe = () => () => {};
  */
 export function useHydrated() {
   return useSyncExternalStore(noSubscribe, () => true, () => false);
-}
-
-/** The nudg. wordmark. The dot is the product's one signal colour. */
-export function Wordmark({ className, pulse = false }: { className?: string; pulse?: boolean }) {
-  return (
-    <span className={cn("inline-flex items-baseline font-display font-bold tracking-[-0.045em]", className)}>
-      nudg
-      <span className={cn("ml-[0.06em] inline-block h-[0.2em] w-[0.2em] translate-y-[-0.02em] rounded-full bg-accent", pulse && "signal-dot")} />
-    </span>
-  );
-}
-
-/** Compact square mark for avatars: an "n" with the signal dot. */
-export function BrandMark({ className, pulse = false }: { className?: string; pulse?: boolean }) {
-  return (
-    <span aria-hidden="true" className={cn("relative grid h-8 w-8 shrink-0 place-items-center rounded-xl bg-primary font-display text-[15px] font-bold leading-none text-primary-foreground", className)}>
-      <span className="-mt-[2px]">n</span>
-      <span className={cn("absolute right-[22%] top-[24%] h-[18%] w-[18%] rounded-full bg-accent", pulse && "signal-dot")} />
-    </span>
-  );
 }
 
 export function Spinner({ className }: { className?: string }) {
@@ -142,7 +124,7 @@ export function Modal({ open, onClose, title, description, children, footer, siz
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             transition={{ duration: 0.2 }}
-            className="fixed inset-0 cursor-default bg-[rgb(17_18_16/0.5)] backdrop-blur-[3px]"
+            className="fixed inset-0 cursor-default bg-[rgb(11_16_29/0.5)] backdrop-blur-[3px]"
           />
           <motion.div
             ref={panelRef}

@@ -480,7 +480,7 @@ export default function ChatPage() {
       {/* ── Header ── */}
       <header className="flex h-14 shrink-0 items-center justify-between border-b border-border bg-card/60 px-4 backdrop-blur sm:h-16 md:px-8">
         <div className="flex items-center gap-3">
-          <BrandMark className="h-9 w-9 text-[17px]" />
+          <BrandMark className="h-9 w-9" />
           <div>
             <h1 className="flex items-center gap-2 font-sans text-[15px] font-semibold tracking-normal text-foreground">
               Assistant
@@ -505,7 +505,7 @@ export default function ChatPage() {
           </div>
         ) : messages.length === 0 ? (
           <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.45, ease: EASE_OUT }} className="mx-auto flex max-w-lg flex-col items-center pt-[8vh] text-center">
-            <BrandMark pulse className="h-14 w-14 rounded-2xl text-[28px] shadow-raised" />
+            <BrandMark pulse className="h-14 w-14 shadow-raised" />
             <h2 className="mt-5 text-2xl font-semibold">What&apos;s coming up?</h2>
             <p className="mt-2 text-[14px] leading-6 text-muted-foreground">
               Tell me about a plan the way you&apos;d text a friend, or ask what&apos;s on your calendar. I&apos;ll draft the event so you can check it before it&apos;s saved.

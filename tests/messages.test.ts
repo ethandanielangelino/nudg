@@ -74,7 +74,7 @@ describe("channel layouts", () => {
 
   it("builds a Discord embed with a live countdown", () => {
     const body = discordReminder(reminderContent(event, now), event.startTime);
-    expect(body.username).toBe("nudg.");
+    expect(body.username).toBe("nudg");
     expect(body.embeds[0].title).toBe("Client review <Acme>");
     expect(JSON.stringify(body.embeds[0].fields)).toContain(`<t:${Date.parse(event.startTime) / 1000}:R>`);
     expect(body.components?.[0].components[0].label).toBe("Open event");
@@ -83,7 +83,7 @@ describe("channel layouts", () => {
   it("sends email as HTML and plain text, branded in lowercase", () => {
     const email = emailReminder(reminderContent(event, now));
     expect(email.subject).toBe("Client review <Acme> · starts in 15 minutes");
-    expect(email.html).toContain("nudg<span");
+    expect(email.html).toContain(">nudg</td>");
     expect(email.html).toContain("Client review &lt;Acme&gt;");
     expect(email.html).not.toContain("<Acme>");
     expect(email.html).toContain("https://nudg.example/settings");
@@ -94,7 +94,7 @@ describe("channel layouts", () => {
     const text = whatsappReminder(reminderContent(event, now));
     expect(text.startsWith("🔔 *Starts in 15 minutes*")).toBe(true);
     expect(text).toContain("Update this event: https://nudg.example/event-action?token=abc");
-    expect(text.endsWith("— nudg.")).toBe(true);
+    expect(text.endsWith("— nudg")).toBe(true);
   });
 
   it("turns the daily agenda into lists", () => {

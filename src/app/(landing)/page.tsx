@@ -85,7 +85,7 @@ export default function LandingPage() {
 
         <section className="mx-auto max-w-7xl px-5 py-20 text-center sm:px-8 sm:py-28"><h2 className="text-4xl font-semibold tracking-[-.045em] sm:text-6xl">Make remembering the easy part.</h2><p className="mx-auto mt-4 max-w-md text-sm leading-6 text-muted-foreground">Start with one plan. nudg will help you carry it through.</p><Link href="/signup" className="btn btn-primary mt-8 h-12 px-6 text-[15px]">Get started free <ArrowRight className="h-4 w-4" /></Link></section>
       </main>
-      <footer className="border-t border-border"><div className="mx-auto flex max-w-7xl flex-col gap-2 px-5 py-6 text-xs text-muted-foreground sm:flex-row sm:items-center sm:justify-between sm:px-8"><Wordmark className="text-lg text-foreground" /><span>Less remembering. More doing.</span><span>© {new Date().getFullYear()} nudg</span></div></footer>
+      <footer className="border-t border-border"><div className="mx-auto flex max-w-7xl flex-col gap-2 px-5 py-6 text-xs text-muted-foreground sm:flex-row sm:items-center sm:justify-between sm:px-8"><Wordmark className="text-lg text-foreground" /><span>The thoughtful, dependable scheduling assistant.</span><span>© {new Date().getFullYear()} nudg</span></div></footer>
     </div>
   );
 }
