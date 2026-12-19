@@ -104,6 +104,7 @@ export async function runChatTurn(supabase: SupabaseClient, userId: string, mess
     let action: ActionResult | null = null;
     let reply = "";
     let remember: string[] = [];
+    let proposalDropped = false;
 
     if (intent.bulkDelete) {
       const date = requestedLocalDate(message, timezone, now);
@@ -146,6 +147,7 @@ export async function runChatTurn(supabase: SupabaseClient, userId: string, mess
           knownEvents: knownEvents ?? [],
           lookupEvent: async (id) => (await supabase.from("events").select("*").eq("id", id).eq("user_id", userId).maybeSingle()).data,
         });
+        proposalDropped = !action && turn.action.type !== "none";
         reply = turn.reply.trim();
       } catch (error) {
         console.error("Gemini API call failed:", error);
@@ -168,7 +170,10 @@ export async function runChatTurn(supabase: SupabaseClient, userId: string, mess
     };
     // The card shows the details, so the caption replaces the model's restatement of them.
     if (action && captions[action.type]) reply = captions[action.type];
-    if (!action && intent.wantsChange && (!reply || CLAIMS_CHANGE.test(reply))) {
+    if (proposalDropped) {
+      // The reply talks about a card that does not exist, so it must not be shown.
+      reply = "I couldn’t prepare that change, so your calendar is unchanged. Please try again, naming the event and the new date and time.";
+    } else if (!action && intent.wantsChange && (!reply || CLAIMS_CHANGE.test(reply))) {
       reply = "I haven’t changed your calendar yet. Please include the event date and start time so I can prepare a reviewable draft, or use the calendar form.";
     }
     if (!reply) reply = action?.type === "clarify_event" ? String(action.question) : "Done.";

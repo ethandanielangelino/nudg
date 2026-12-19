@@ -97,8 +97,10 @@ export const ASSISTANT_RESPONSE_SCHEMA = {
           type: "array",
           items: { type: "object", properties: { id: { type: "string" }, label: { type: "string" } }, required: ["id", "label"] },
         },
+        // Order matters: Gemini writes fields in this order and cannot go back, so the
+        // ID must come before the changes or an edit arrives without its new details.
+        event_id: { type: "string", description: "Exact event ID only" },
         events: { type: "array", items: EVENT_SCHEMA },
-        event_id: { type: "string" },
       },
       required: ["type"],
     },

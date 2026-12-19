@@ -7,6 +7,11 @@ export type ActionResult = Record<string, unknown> & { type: string };
 
 type KnownEvent = { id: string; title: string; start_time: string; end_time: string } & Record<string, unknown>;
 
+/** The first event ID in the value; the model sometimes adds stray text after it. */
+function cleanEventId(value: unknown) {
+  return typeof value === "string" ? value.match(/[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}/i)?.[0] ?? null : null;
+}
+
 function draftFromAi(candidate: unknown) {
   if (!candidate || typeof candidate !== "object") return null;
   const normalized = normalizeEventInput(candidate as Record<string, unknown>);
@@ -51,8 +56,11 @@ export async function toActionResult(
     }
     case "confirm_event_delete":
     case "confirm_event_edit": {
-      if (!action.event_id) return null;
-      const target = await context.lookupEvent(action.event_id);
+      const eventId = cleanEventId(action.event_id);
+      if (!eventId) return null;
+      // An edit without any new details would be a card that changes nothing.
+      if (action.type === "confirm_event_edit" && !Object.keys(firstEvent ?? {}).length) return null;
+      const target = await context.lookupEvent(eventId);
       if (!target) return null;
       if (action.type === "confirm_event_delete") {
         return {

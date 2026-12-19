@@ -68,6 +68,21 @@ describe("toActionResult", () => {
     expect(result?.event).toMatchObject({ title: "1:1 with Sam", priority: "high", start_time: "2026-12-17T03:00:00.000Z", end_time: "2026-12-17T03:30:00.000Z" });
   });
 
+  it("recovers the event ID when the model adds stray text to it", async () => {
+    const result = await toActionResult({ type: "confirm_event_delete", event_id: `${TARGET.id}\n(exact id)` }, context);
+    expect(result).toMatchObject({ type: "confirm_event_delete", event_id: TARGET.id });
+  });
+
+  it("drops an edit that arrives without any changes", async () => {
+    expect(await toActionResult({ type: "confirm_event_edit", event_id: TARGET.id }, context)).toBeNull();
+  });
+
+  it("asks the model for the event ID before the new details", () => {
+    // Gemini fills fields in schema order; the other way round, edits lose their changes.
+    const fields = Object.keys(ASSISTANT_RESPONSE_SCHEMA.properties.action.properties);
+    expect(fields.indexOf("event_id")).toBeLessThan(fields.indexOf("events"));
+  });
+
   it("collapses a one-item batch into a single confirmation", async () => {
     const result = await toActionResult({ type: "confirm_events", events: [{ title: "A", start_time: "2026-12-16T01:00:00Z", end_mode: "none" }] }, context);
     expect(result?.type).toBe("confirm_event");
