@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
-import { scheduleEventReminders } from "@/lib/reminders";
+import { scheduleEventReminders, startTimeMoved } from "@/lib/reminders";
 import { normalizeEventInput } from "@/lib/event-input";
 import { createEventSeries, endEventSeries } from "@/lib/series";
 import type { CalendarEvent } from "@/lib/types";
@@ -114,11 +114,14 @@ export async function PUT(request: Request) {
     if (!body.id) return NextResponse.json({ error: "Event ID is required." }, { status: 400 });
     const normalized = normalizeEventInput({ ...body, recurrence: null });
     if (!normalized.ok) return NextResponse.json({ error: normalized.error }, { status: 400 });
+    const { data: previous, error: previousError } = await supabase.from("events").select("start_time")
+      .eq("id", body.id).eq("user_id", user.id).maybeSingle();
+    if (previousError) return NextResponse.json({ error: previousError.message }, { status: 500 });
     const { data, error } = await supabase.from("events").update({ ...normalized.fields, updated_at: new Date().toISOString() })
       .eq("id", body.id).eq("user_id", user.id).select().single();
     if (error) return NextResponse.json({ error: error.message }, { status: 500 });
     let reminderWarning: string | null = null;
-    try { await scheduleEventReminders(supabase, user.id, data, true); }
+    try { await scheduleEventReminders(supabase, user.id, data, true, startTimeMoved(previous?.start_time, data.start_time)); }
     catch (err) { reminderWarning = err instanceof Error ? err.message : "Could not update reminders."; }
     return NextResponse.json({ event: data, reminderWarning });
   } catch (err) {

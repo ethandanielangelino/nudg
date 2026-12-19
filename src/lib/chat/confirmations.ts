@@ -1,7 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { normalizeEventInput } from "@/lib/event-input";
 import { describeRecurrence } from "@/lib/recurrence";
-import { scheduleEventReminders } from "@/lib/reminders";
+import { scheduleEventReminders, startTimeMoved } from "@/lib/reminders";
 import { createEventSeries, endEventSeries } from "@/lib/series";
 
 /**
@@ -112,10 +112,13 @@ export async function applyConfirmation(supabase: SupabaseClient, userId: string
         const eventId = String(metadata.event_id ?? "");
         const normalized = normalizeEventInput({ ...((request.payload ?? metadata.event ?? {}) as Record<string, unknown>), recurrence: null });
         if (!normalized.ok) { await release(); return fail(400, normalized.error); }
+        const { data: previous, error: previousError } = await supabase.from("events").select("start_time")
+          .eq("id", eventId).eq("user_id", userId).maybeSingle();
+        if (previousError) { await release(); return fail(500, previousError.message); }
         const { data: event, error } = await supabase.from("events").update({ ...normalized.fields, updated_at: new Date().toISOString() })
           .eq("id", eventId).eq("user_id", userId).select().maybeSingle();
         if (error || !event) { await release(); return fail(error ? 500 : 404, error?.message ?? "That event could not be found on your calendar."); }
-        try { await scheduleEventReminders(supabase, userId, event, true); }
+        try { await scheduleEventReminders(supabase, userId, event, true, startTimeMoved(previous?.start_time, event.start_time)); }
         catch (reminderError) { console.error("Reminder scheduling failed after chat edit:", reminderError); }
         return finish(`Updated “${event.title}” on your calendar.`, { type: "event_updated", event }, false);
       }

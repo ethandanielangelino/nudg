@@ -17,11 +17,23 @@ export async function skipReminders(update: (status: "skipped" | "failed") => St
   return { error };
 }
 
+/** True when an edit moved the event to a different start time. */
+export function startTimeMoved(previous: string | null | undefined, next: string) {
+  return previous != null && Date.parse(previous) !== Date.parse(next);
+}
+
+/**
+ * Queue one reminder per ready channel. `refreshExisting` also updates
+ * reminders already queued for the event. Reminders already sent are left
+ * alone unless `startMoved` is set: the event has a new time, so it needs a
+ * new reminder.
+ */
 export async function scheduleEventReminders(
   supabase: SupabaseClient,
   userId: string,
   event: Pick<CalendarEvent, "id" | "start_time" | "reminder_lead_minutes" | "reminder_enabled">,
-  refreshExisting = false
+  refreshExisting = false,
+  startMoved = false,
 ) {
   const [{ data: profile, error: profileError }, { data: channels, error: channelError }] = await Promise.all([
     supabase.from("profiles").select("reminder_lead_minutes").eq("id", userId).maybeSingle(),
@@ -71,7 +83,8 @@ export async function scheduleEventReminders(
         last_error: null,
         locked_at: null,
       }).eq("user_id", userId).eq("event_id", event.id)
-        .in("channel_id", readyChannelIds).in("status", ["pending", "failed", "skipped"]);
+        .in("channel_id", readyChannelIds)
+        .in("status", ["pending", "failed", "skipped", ...(startMoved ? ["sent"] : [])]);
       if (refreshError) throw refreshError;
     }
   }
